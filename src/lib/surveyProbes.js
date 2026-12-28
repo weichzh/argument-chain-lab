@@ -6,7 +6,7 @@ export const withholdsJudgment = row => row.kind !== 'shared'
   && ['personal', 'revise', 'open', 'reject', 'own', 'unsure'].includes(row.choice);
 
 export const rejectsPremise = row => row.choice === 'consent'
-  || (row.choice === 'reject' && !['shared', 'difference', 'production'].includes(row.kind));
+  || (row.choice === 'reject' && !['shared', 'difference', 'parallel', 'production'].includes(row.kind));
 
 export function probeFor(survey, topic) {
   return Object.keys(probes).find(key => {

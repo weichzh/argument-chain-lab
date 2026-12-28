@@ -9,7 +9,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import jsQR from 'jsqr';
 import { chromium } from 'playwright';
 import { legacyHash, legacyReport, reportFixture } from './lib/survey/report-fixtures.mjs';
-import { decodeReport, publicReport } from '../src/lib/reportSnapshot.js';
+import { decodeReport, encodeReport, publicReport } from '../src/lib/reportSnapshot.js';
+import { surveyVersion } from '../src/lib/surveyBank.js';
 
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 const files = unzipSync(await readFile('.tmp/argument-chain-lab-' + version + '-pages.zip'));
@@ -44,7 +45,7 @@ const server = createServer((req, res) => {
 
 const privateText = '只应出现在本机原答中的个人补充';
 const survey = reportFixture('no', privateText);
-assert.equal(release.modelVersion, survey.version);
+assert.equal(release.modelVersion, surveyVersion);
 const key = 'argument-chain-lab:progress:v10';
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
 const errors = [];
@@ -77,7 +78,7 @@ async function checkPoster(page, site) {
     return { width: img.naturalWidth, height: img.naturalHeight, crops };
   });
   assert.equal(width, 1200);
-  assert(height > width);
+  assert.equal(height, 1500);
   for (const { data, size, target } of crops) {
     assert.equal(jsQR(new Uint8ClampedArray(data), size, size)?.data, site, '缩放至 ' + target + ' 像素后扫码');
   }
@@ -107,8 +108,7 @@ async function verifyPages(browser, site) {
   assert(url.startsWith(site + '#report=2.'));
   const card = decodeReport(new URL(url).hash);
   assert.deepEqual(card, publicReport(survey));
-  assert.equal(card.headline, '开明专制');
-  assert.deepEqual(card, { headline: legacyReport.headline, agreement: legacyReport.agreement });
+  assert.deepEqual(card, { headline: '政治制度 · 开明专制', agreement: legacyReport.agreement });
   const fields = JSON.parse(Buffer.from(new URL(url).hash.split('.')[1], 'base64url').toString());
   assert.deepEqual(fields, [card.headline, card.agreement]);
   assert(!JSON.stringify(card).includes(privateText));
@@ -117,11 +117,14 @@ async function verifyPages(browser, site) {
   await friend.goto(url);
   await friend.locator('.shared-report').waitFor();
   await friend.reload();
-  assert.equal(await friend.locator('h1').textContent(), card.headline);
+  assert.equal(await friend.locator('.shared-domain').textContent(), '政治制度');
+  assert.equal(await friend.locator('h1').textContent(), '开明专制');
+  assert.equal(await friend.locator('h1').getAttribute('aria-label'), card.headline);
   assert.equal(await friend.locator('.shared-agreement p').textContent(), card.agreement);
   assert.equal(await friend.locator('.report-wheel, details, .report-evidence, .survey-data').count(), 0);
   await friend.goto(site + legacyHash);
-  await friend.waitForURL(url);
+  await friend.waitForURL(site + encodeReport(decodeReport(legacyHash)));
+  assert.equal(await friend.locator('.shared-domain').count(), 0);
   const text = await friend.locator('main').innerText();
   assert(!text.includes(legacyReport.limit) && !text.includes(legacyReport.idea));
   assert.equal(await friend.evaluate(() => localStorage.length), 0);
@@ -138,6 +141,7 @@ async function verifyPages(browser, site) {
 async function verifyReading(page, site) {
   await click(page, '支持');
   await click(page, '回到首页');
+  assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).survey.version, key), release.modelVersion);
   await click(page, '访谈 Skill');
   const zip = page.waitForEvent('download');
   await page.getByRole('link', { name: '下载访谈 Skill' }).click();
@@ -181,7 +185,7 @@ async function verifyOffline(browser) {
   await click(page, '保存图片');
   const png = await readFile(await (await received).path());
   assert.equal(png.readUInt32BE(16), 1200);
-  assert(png.readUInt32BE(20) > 1200);
+  assert.equal(png.readUInt32BE(20), 1500);
   assert(!png.includes(Buffer.from(privateText)));
   assert.deepEqual(errors, []);
   console.log('已验证断网打开单文件网页、下载相同的访谈 Skill、阅读方法论、继续答题和保存报告图片。');

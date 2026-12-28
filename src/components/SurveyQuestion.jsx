@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, PencilLine } from 'lucide-react';
 import { sessionDraftKey } from '../lib/surveyStorage.js';
-import { answerLabel, byCase, byTopic, roundSubject } from '../lib/surveyEvidence.js';
+import { answerLabel, byCase, byTopic, responses, roundSubject } from '../lib/surveyEvidence.js';
 import { openingPlan } from '../lib/surveySchedule.js';
-import { currentRound, dependentRounds, noteLimit, roundRows } from '../lib/surveyState.js';
+import { changesContinuation, currentRound, dependentRounds, noteLimit, roundRows } from '../lib/surveyState.js';
 import { kindNames, spoken } from '../lib/surveyReport.js';
+import { isScenario } from '../lib/surveyInquiries.js';
+import { caseForVersion, usesInquiries } from '../lib/surveyBank.js';
+import { probes } from '../lib/surveyProbes.js';
 
 const draftPrefix = survey => sessionDraftKey(`survey:${survey.version}:`);
 const previousDraftKey = (survey, prompt) => draftPrefix(survey) + (survey.edit ? 'edit:' : '') + prompt.id;
@@ -64,6 +67,12 @@ function QuestionProgress({ survey, prompt }) {
       : (check.mode === 'blind' ? '核对推测' : '补答') + ' ' + (check.index + 1) + ' / ' + check.ids.length}
     <span>{byTopic.get(prompt.topic).title}</span>
   </p>;
+  if (phase === 'pressure' && isScenario(prompt.kind)) {
+    const completed = survey.roundOrder?.length ?? Object.values(survey.rounds).reduce((sum, row) => sum + row.trail.length, 0);
+    return <p className="survey-count">情境判断 · 第 {completed + 1} 题
+      {run.keys.length > 1 && <span>已完成 {run.index} / {run.keys.length} 组</span>}
+    </p>;
+  }
   if (phase === 'pressure') return <p className="survey-count">
     {run.keys.length > 1 ? <span><span className="phase-name">压力测试 · </span>第 {run.index + 1} / {run.keys.length} 组</span> : '压力测试'}
     <span title={kindNames[prompt.kind]}>{subject || byTopic.get(prompt.topic).title}</span>
@@ -90,12 +99,29 @@ function Recall({ row }) {
 
 function PreviousChoices({ survey, prompt }) {
   const round = currentRound(survey);
+  if (isScenario(prompt.kind)) return null;
+  if (usesInquiries(survey.version) && (Object.hasOwn(probes, prompt.kind) || prompt.kind === 'conflict')) return null;
   const earlier = roundRows(survey, round).slice(0, survey.edit?.index ?? round.trail.length);
   const last = earlier.at(-1);
+  if (round.start === 'inquiry') {
+    if (prompt.kind === 'hesitation') return <div className="survey-recall"><Recall row={last} /></div>;
+    if (prompt.original) return <div className="survey-recall">
+      <p>初答时你选了「{responses[prompt.original]}」</p>
+      {prompt.kind === 'given' && <p>当时你认为{spoken(last)}。</p>}
+    </div>;
+    const scenes = earlier.filter(row => isScenario(row.kind));
+    return <div className="survey-recall inquiry-recall">
+      {scenes.map(row => <details key={row.id}>
+        <summary><b>{spoken(row)}</b>　{row.question.slice(3, -2)}</summary>
+        <p>{row.scene}</p>
+        {row.note && <q>{row.note}</q>}
+      </details>)}
+    </div>;
+  }
   const changed = ['role', 'effect', 'cost', 'fact'].includes(prompt.kind);
   const refs = changed ? round.refs.slice(0, 1) : round.refs;
   const initial = refs.map(id => {
-    const item = byCase.get(id);
+    const item = caseForVersion(id, survey.version);
     const label = answerLabel(survey.answers[id]);
     if (changed) return <div key={id}><p>{item.statement}</p><b>初答 · {label}</b></div>;
     return <details key={id}><summary><b>{label}</b>　{item.short}</summary><p>{item.statement}</p></details>;
@@ -112,32 +138,32 @@ function PreviousChoices({ survey, prompt }) {
   </div>;
 }
 
-export default function SurveyQuestion({ survey, prompt, send, inSheet, back }) {
+export default function SurveyQuestion({ survey, prompt, send, inSheet, rememberDraft, back }) {
   const prefix = inSheet ? 'review' : 'survey';
   const Title = inSheet ? 'h3' : 'h1';
   const key = draftKey(survey, prompt);
   const previous = previousDraftKey(survey, prompt);
   const initial = prompt.previous?.note || '';
-  const [note, setNote] = useState(() => inSheet ? initial : readDraft(key, previous, initial));
+  const [note, setNote] = useState(() => inSheet || !rememberDraft ? initial : readDraft(key, previous, initial));
   const [writing, setWriting] = useState(Boolean(note));
   const textarea = useRef(null);
   const options = Object.entries(prompt.options);
   const pressure = prompt.kind !== 'opening';
 
   useEffect(() => {
-    if (!inSheet && pressure) migrateDraft(previous, key);
-  }, [inSheet, pressure, previous, key]);
+    if (rememberDraft && !inSheet && pressure) migrateDraft(previous, key);
+  }, [rememberDraft, inSheet, pressure, previous, key]);
 
   function choose(choice) {
     if (choice === 'own' && !note.trim()) return;
     if (choice === 'skip' && note.trim() && !globalThis.confirm('先到这里会放弃刚写的文字，确定吗？')) return;
     const value = choice === 'skip' ? '' : note.trim();
     const old = prompt.previous;
-    if (old && choice !== old.choice) {
+    if (old && changesContinuation(survey.version, old, { kind: prompt.kind, choice, note: value })) {
       const affected = pressure ? currentRound(survey).trail.length > survey.edit.index + 1 : dependentRounds(survey, prompt.id, { choice, note: value }).some(key => survey.rounds[key].trail.length);
       if (affected && !globalThis.confirm('相关追问将重新安排。原记录保存在报告的“修改前的追问”中。确认修改吗？')) return;
     }
-    saveDraft(key, '');
+    if (rememberDraft) saveDraft(key, '');
     send({ type: 'submit', id: prompt.id, choice, note: value });
   }
 
@@ -179,7 +205,7 @@ export default function SurveyQuestion({ survey, prompt, send, inSheet, back }) 
       <textarea ref={textarea} rows={3} maxLength={noteLimit} value={note} aria-label="用自己的话回答"
         placeholder="可以只写这段话，也可以写完再选上面的选项。" onChange={event => {
           setNote(event.target.value);
-          if (!inSheet) saveDraft(key, event.target.value);
+          if (rememberDraft && !inSheet) saveDraft(key, event.target.value);
         }} onKeyDown={event => {
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) choose('own');
         }} />

@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, Search } from 'lucide-react';
 import { reportDomains } from '../data/reportDomains.js';
 import { directionNames } from '../data/reportDirections.js';
 import { markers } from '../lib/reportArt.js';
@@ -29,13 +29,11 @@ export function topicDescription(item) {
     direction !== label && label].filter(Boolean).join('，');
 }
 
-export function TopicMark({ item, directions }) {
-  const { kind, label, poles } = item;
-  const value = kind === 'a' ? poles[0] : kind === 'b' ? poles[1] : null;
-  return <span className={'topic-mark ' + kind} aria-hidden="true" style={{ '--tone': markers[item.tone].ink }}>
+export function TopicMark({ item }) {
+  const { kind, label } = item;
+  return <span className={'topic-mark ' + kind} aria-hidden="true">
     <span className="topic-track"><DirectionMark tone={item.tone} /></span>
     <span className="topic-name" data-length={label.length}>{label}</span>
-    {directions && <span className="topic-direction">{value || item.direction}</span>}
   </span>;
 }
 
@@ -55,56 +53,54 @@ export function TopicPoles({ item, preview }) {
 }
 
 function DomainSummary({ domain, byId }) {
-  const signals = domain.sections.map(section => sectionSignal(section, byId, [])).filter(Boolean);
+  const signals = domain.sections.map(section => sectionSignal(section, byId)).filter(Boolean);
   const seen = domain.sections.some(section => Object.keys(section.topics).some(id => byId.get(id).rows.length));
   if (!signals.length) return <span className="domain-unsure">{seen ? '暂未归向' : '未涉及'}</span>;
   return <span className="field-signals">{signals.map(signal => <span key={signal.id}>{signal.direction}</span>)}</span>;
 }
 
-export default function TopicMap({ groups, renderTopic }) {
-  const [expanded, setExpanded] = useState([]);
-  const map = useRef(null);
+export default function TopicMap({ groups, reader }) {
+  const [preview, setPreview] = useState(null);
   const sections = subjectSections(groups);
   const byId = new Map(groups.map(group => [group.topic.id, group]));
   const answered = groups.filter(group => group.rows.length).length;
-  const all = expanded.length === reportDomains.length;
-  const toggle = ids => {
-    const open = map.current.querySelector('.survey-finding[open]');
-    if (open && !ids.includes(open.closest('.topic-domain').dataset.area)) open.open = false;
-    setExpanded(ids);
-  };
-  return <>
+  return <div className="initial-overview">
     <div className="topic-toolbar">
       <h1 tabIndex={-1}>初步倾向</h1>
       <span aria-label={'已涉及 ' + answered + ' / ' + groups.length + ' 个议题'}><span>已涉及 </span>{answered} / {groups.length}<span> 个议题</span></span>
-      <button type="button" aria-controls="initial-topics" onClick={() => toggle(all ? [] : reportDomains.map(domain => domain.id))}>
-        {all ? '全部收起' : '全部展开'}
+      <button type="button" id="initial-directory" onClick={event => reader.start({ kind: 'index' }, event.currentTarget)}>
+        <Search size={16} aria-hidden="true" />全部议题
       </button>
     </div>
-    <div className="topic-map" id="initial-topics" ref={map}>
-      {reportDomains.map(domain => {
-        const open = expanded.includes(domain.id);
-        const reveal = () => toggle([...expanded, domain.id]);
-        const collapse = () => toggle(expanded.filter(id => id !== domain.id));
-        return <section key={domain.id} data-area={domain.id} className={'topic-domain' + (open ? ' expanded' : '')}>
-          <h2><button type="button" aria-expanded={open} aria-controls={'sections-' + domain.id}
-            onClick={open ? collapse : reveal}>
-            <span>{domain.title}</span>
-            <DomainSummary domain={domain} byId={byId} />
-            <ChevronDown size={16} aria-hidden="true" />
-          </button></h2>
-          <div id={'sections-' + domain.id} className="domain-sections">
-            {sections.filter(section => section.domain === domain.id).map(section =>
-              <div className="topic-section" key={section.id}>
-                <h3>{section.title}</h3>
-                <div className="topic-strip" role="group" aria-label={section.title} style={{ '--count': section.items.length }}>
-                  {section.items.map((item, index) => renderTopic(byId.get(item.id), item, index, open ? null : reveal))}
-                </div>
-              </div>)}
-          </div>
-        </section>;
-      })}
+    <div className="topic-map" onPointerLeave={() => setPreview(null)} onBlur={() => setPreview(null)}>
+      {reportDomains.map(domain => <section key={domain.id} data-area={domain.id} className="topic-domain">
+        <h2><button type="button" id={'initial-' + domain.id} aria-pressed={reader.page?.domain === domain.id}
+          onClick={event => reader.field(domain.id, event.currentTarget)}>
+          <span>{domain.title}</span>
+          <DomainSummary domain={domain} byId={byId} />
+          <ArrowRight size={16} aria-hidden="true" />
+        </button></h2>
+        <div className="domain-sections">
+          {sections.filter(section => section.domain === domain.id).map(section =>
+            <div className="topic-strip" key={section.id} role="group" aria-label={section.title} style={{ '--count': section.items.length }}>
+              {section.items.map((item, index) => <button key={item.id} type="button" className="topic-select"
+                id={'mark-' + item.id} data-topic={item.id} data-kind={item.kind} style={{ '--index': index }}
+                aria-label={topicDescription(item)}
+                onPointerEnter={event => { if (event.pointerType === 'mouse') setPreview(item); }}
+                onPointerLeave={() => setPreview(null)} onFocus={() => setPreview(item)}
+                onClick={event => {
+                  setPreview(null);
+                  reader.enter({ kind: 'topic', domain: domain.id, topic: item.id }, event.currentTarget);
+                }}>
+                <DirectionMark tone={item.tone} />
+              </button>)}
+            </div>)}
+        </div>
+      </section>)}
     </div>
-    <TopicLegend />
-  </>;
+    <div className="initial-caption">
+      {preview ? <div className="topic-preview"><span>{preview.title}</span><DirectionMark tone={preview.tone} />
+        <strong>{preview.kind === 'empty' ? '未答' : preview.direction}</strong></div> : <TopicLegend />}
+    </div>
+  </div>;
 }

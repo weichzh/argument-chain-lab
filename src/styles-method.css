@@ -75,6 +75,22 @@
 }
 .method-example figcaption { display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 14px; font-weight: 600; }
 .method-example figcaption span { font-size: 14px; color: var(--ink-soft); font-weight: 400; }
+.reference-guide figcaption { justify-content: space-between; }
+.reference-guide select {
+  min-width: min(100%, 12em);
+  max-width: 100%;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid #abb7ce;
+  border-radius: 5px;
+  background: var(--sheet);
+  font: inherit;
+  color: var(--blue);
+}
+.reference-guide .method-note + p { margin-top: .4em; font-weight: 500; }
+.reference-guide .method-argument { font-size: .94em; margin-block: 1em; }
+.reference-guide .method-argument div { grid-template-columns: 6em 1fr; }
+.reference-guide .method-argument dt { color: var(--ink-soft); }
 .method-example .example-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
 .example-options button { padding: 6px 14px; border: 1px solid #abb7ce; border-radius: 5px; font-size: 15px; }
 .example-options [aria-pressed=true] { color: white; background: var(--blue); border-color: var(--blue); }

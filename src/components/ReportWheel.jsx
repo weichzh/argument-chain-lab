@@ -12,20 +12,20 @@ function WheelTopics({ section, item, choose, onEvidence }) {
     <div className="wheel-info">
       <span>{section.title}</span>
       {onEvidence && item.kind !== 'empty' &&
-        <button className="survey-link" type="button" onClick={() => onEvidence(item.id)}>看原答<ChevronRight size={15} /></button>}
+        <button className="survey-link" type="button" id="wheel-evidence" onClick={event => onEvidence(item.id, event.currentTarget)}>看原答<ChevronRight size={15} /></button>}
     </div>
     <div className="topic-strip" style={{ '--count': section.items.length }}>
       {section.items.map(topic => <button type="button" key={topic.id} data-subject={topic.id}
         aria-label={topicDescription(topic)} aria-pressed={item === topic}
         onClick={() => choose(section, topic)}>
-        <TopicMark item={topic} directions={false} />
+        <TopicMark item={topic} />
       </button>)}
     </div>
     <TopicPoles item={item} />
   </div>;
 }
 
-export default function ReportWheel({ groups, focus, select, onEvidence }) {
+export default function ReportWheel({ groups, focus, select, highlight, onEvidence }) {
   const canvas = useRef(null);
   const [counts, setCounts] = useState(false);
   const [hovered, setHovered] = useState(null);
@@ -63,13 +63,14 @@ export default function ReportWheel({ groups, focus, select, onEvidence }) {
       if (element.width !== size) element.width = element.height = size;
       const ctx = element.getContext('2d');
       ctx.clearRect(0, 0, size, size);
-      const highlight = hovered && (hovered.item || hovered.section !== pinned);
-      drawMedallion(ctx, size, sections, highlight ? { section: hovered.section.id, item: hovered.item?.id } : focus);
+      const active = highlight ? { domain: highlight } : focus;
+      const preview = hovered && (hovered.item || hovered.section !== pinned);
+      drawMedallion(ctx, size, sections, preview ? { section: hovered.section.id, item: hovered.item?.id } : active);
     };
     const observer = new ResizeObserver(paint);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [focus, hovered, pinned, sections]);
+  }, [focus, highlight, hovered, pinned, sections]);
 
   return <figure className="report-wheel" aria-label={sections.length + ' 组，' + coverage}
     onKeyDown={event => {
@@ -85,7 +86,7 @@ export default function ReportWheel({ groups, focus, select, onEvidence }) {
         return <button key={id} type="button" className="wheel-label" data-section={id}
           style={{ left: (50 + x) + '%', top: (50 + y) + '%' }}
           aria-label={title + '，已涉及 ' + count + ' 个议题'} aria-pressed={pinned === section}
-          data-current={current ? current === section : section.domain === focus?.domain} onClick={event => activate(event, section)}
+          data-current={highlight ? section.domain === highlight : current === section} onClick={event => activate(event, section)}
           onPointerMove={event => hover(event, section)}
           onPointerLeave={() => setHovered(null)}>
           {counts ? count : label}
@@ -99,7 +100,9 @@ export default function ReportWheel({ groups, focus, select, onEvidence }) {
           else setCounts(!counts);
         }}>
         {current ? <><span>{preview ? preview.label : current.label}</span>
-          <strong>{preview ? preview.direction : covered(current.items) + ' / ' + current.items.length}</strong></> :
+          <strong className={preview && preview.direction.length > 5 ? 'wheel-direction' : undefined}>
+            {preview ? preview.direction : covered(current.items) + ' / ' + current.items.length}
+          </strong></> :
           <><strong>{answered} / {groups.length}</strong><span>{focus ? '看全部' : counts ? '看分组' : '议题覆盖'}</span></>}
       </button>
     </div>

@@ -27,6 +27,18 @@ export function verifyCatalogChanges() {
   assert.throws(() => compileSurveyCatalog([topic, topic]), /议题重复/);
 
   const changes = [
+    [row => { row.contexts[0].legacyTitle = ' '; }, /原情境名称为空/],
+    [row => { row.openingOrder = 'power.1'; }, /初答顺序/],
+    [row => { row.openingOrder[2] = row.openingOrder[0]; }, /初答顺序/],
+    [row => { row.openingOrder[1] = 'power.3'; }, /初答顺序/],
+    [row => { row.openingOrder[2] = 'unknown.1'; }, /初答顺序/],
+    [row => { findCase(row, 1).since = '2.3.0'; }, /旧存档/],
+    [row => { findCase(row, 1).since = '2.5.0'; }, /起始版本无效/],
+    [row => { findCase(row, 2).previousStatement = findCase(row, 2).statement; }, /旧题干无效/],
+    [row => { findCase(row, 9).previousStatement = '此题没有旧版本。'; }, /旧题干无效/],
+    [row => { row.contexts[0].detail = true; }, /细节题须单独列出|初答起始题/],
+    [row => { row.caseCriteria = [{ anyOf: ['trade.1'], text: '其他条件' }]; }, /引用无关题目/],
+    [row => { row.caseCriteria = [{ anyOf: [], text: '其他条件' }]; }, /缺少有效题号/],
     [row => row.contexts.push(row.contexts[0]), /情境为空或重复/],
     [row => row.contexts[0].cases.push(row.contexts[0].cases[0]), /题号重复/],
     [row => { row.contexts[0].cases[0].id = row.id + '.01'; }, /题号无效/],

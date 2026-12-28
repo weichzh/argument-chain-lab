@@ -25,10 +25,10 @@ export const reportDomains = [
     id: 'economy', title: '经济制度',
     sections: [
       { id: 'markets', title: '市场与产权', label: '市场', topics: {
-        market: '经营', planning: '投资', prices: '定价', competition: '垄断', property: '征用', land: '地价', finance: '金融', budget: '预算',
+        market: '经营', planning: '投资', ownership: '产权', prices: '定价', competition: '垄断', property: '征用', land: '地价', finance: '金融', budget: '预算',
       } },
-      { id: 'distribution', title: '劳动与分配', label: '分配', topics: {
-        labour: '议价', workplace: '决策', ownership: '产权', wage: '工资', strike: '罢工', automation: '岗位', income: '收入', tax: '税率', inheritance: '遗产',
+      { id: 'distribution', title: '劳动与分配', label: '分配', separate: ['income', 'tax', 'inheritance'], topics: {
+        labour: '议价', workplace: '决策', wage: '工资', strike: '罢工', automation: '岗位', income: '收入', tax: '税率', inheritance: '遗产',
       } },
     ],
   },

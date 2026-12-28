@@ -1,6 +1,7 @@
 import { reportDomains } from '../data/reportDomains.js';
 import { directionPairs } from '../data/reportDirections.js';
 import { byTopic } from './surveyBank.js';
+import { inquiryPoles } from './surveyInquiries.js';
 import { resolutions, tendency } from './surveyReport.js';
 
 const readings = new Map();
@@ -15,11 +16,12 @@ for (const { directions, topics } of directionPairs) {
 export const subjectKind = group => group.rows.length ? group.side || 'open' : 'empty';
 
 export function directionTone(id, direction) {
-  return readings.get(id).tones[byTopic.get(id).poles.indexOf(direction)];
+  const index = inquiryPoles(id).indexOf(direction);
+  return readings.get(id).tones[index < 0 ? byTopic.get(id).poles.indexOf(direction) : index];
 }
 
 export function subjectTone(group) {
-  return group.side ? directionTone(group.topic.id, group.direction) : subjectKind(group);
+  return group.side ? readings.get(group.topic.id).tones[group.side === 'a' ? 0 : 1] : subjectKind(group);
 }
 
 export function subjectView(group, label) {
@@ -27,9 +29,9 @@ export function subjectView(group, label) {
   const last = trail.at(-1)?.choice;
   const resolution = resolutions[last];
   const kind = subjectKind(group);
-  const direction = !['disputed', 'revised'].includes(status) && resolution ? resolution : tendency(group);
+  const direction = !['disputed', 'revised'].includes(status) && group.effect !== 'changed' && resolution ? resolution : tendency(group);
   return {
-    id: topic.id, title: topic.title, label, poles: topic.poles, status, kind, direction,
+    id: topic.id, title: topic.title, label, poles: group.poles, status, kind, direction,
     tone: subjectTone(group), ...readings.get(topic.id),
   };
 }

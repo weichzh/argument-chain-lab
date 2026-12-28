@@ -14,7 +14,7 @@ function previous(survey) {
   }
   if (survey.phase !== 'pressure') return null;
   const { keys, index } = survey.run;
-  const key = currentRound(survey).trail.length ? roundKey(survey) : keys[index - 1];
+  const key = survey.roundOrder?.findLast(id => keys.includes(id)) || (currentRound(survey).trail.length ? roundKey(survey) : keys[index - 1]);
   return key && survey.rounds[key]?.trail.length ? { type: 'editRound', key, index: survey.rounds[key].trail.length - 1 } : null;
 }
 
@@ -45,7 +45,7 @@ export default function Survey({ survey, send, home, local, onSkill, onMethod })
     </SurveyHeader>
     {review && <AnswerSheet survey={survey} send={send} onClose={() => setReview(false)} />}
     <main className={prompt ? 'survey-body' : 'survey-body survey-wide'} ref={main}>
-      {prompt ? <SurveyQuestion key={key} survey={survey} prompt={prompt} send={send} inSheet={false} back={back} /> :
+      {prompt ? <SurveyQuestion key={key} survey={survey} prompt={prompt} send={send} inSheet={false} rememberDraft back={back} /> :
         survey.phase === 'reveal' ? <PredictionReveal key={key} survey={survey} send={send} /> :
           <SurveyReport key={key} survey={survey} send={send} onLocal={local} onSkill={onSkill} onMethod={onMethod} restart={() => {
             if (!globalThis.confirm('重新开始会清除本次测试、核对记录和草稿。已保存的报告会保留。确认重新开始吗？')) return;

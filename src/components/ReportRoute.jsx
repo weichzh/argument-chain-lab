@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { decodeReport, encodeReport, reportHash } from '../lib/reportSnapshot.js';
+import { decodeReport, encodeReport, headlineParts, reportHash } from '../lib/reportSnapshot.js';
 import { SurveyHeader } from './Landing.jsx';
 import { dialogueContours, dialoguePaths } from '../lib/dialogueMark.js';
 import ReportActions from './ReportActions.jsx';
@@ -17,7 +17,7 @@ export function SavedReport({ saved, onBack }) {
       <span>保存于 {new Date(saved.savedAt).toLocaleDateString('zh-CN')}</span>
     </header>
     <main className="survey-body survey-wide">
-      <SurveyReport savedCard={saved.card} survey={saved.survey} />
+      <SurveyReport readOnly survey={saved.survey} />
     </main>
   </div>;
 }
@@ -41,12 +41,14 @@ function SharedReport({ card, enter }) {
     document.querySelector('main h1')?.focus({ preventScroll: true });
   }, []);
   const start = () => enter('survey');
+  const heading = card && headlineParts(card.headline);
   return <div className="app-root survey-app">
     <SurveyHeader home={() => enter('home')}><span>分享的报告</span></SurveyHeader>
     <main className="survey-body share-body">
       {card ? <article className="shared-report">
         <ShareMark />
-        <h1 tabIndex={-1} style={{ '--characters': card.headline.length }}>{card.headline}</h1>
+        {heading.title && <p className="shared-domain">{heading.title}</p>}
+        <h1 tabIndex={-1} aria-label={card.headline} style={{ '--characters': heading.name.length }}>{heading.name}</h1>
         {card.agreement && <section className="shared-agreement">
           <h2>认同</h2>
           <p>{card.agreement.split(/(?<=[，；。！？])/u).map((clause, index) =>

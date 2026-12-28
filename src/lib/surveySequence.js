@@ -1,5 +1,6 @@
 import { surveyAreas } from '../data/surveyAreas.js';
-import { byTopic, decided, sideFor } from './surveyEvidence.js';
+import { byTopic, isLegacySurvey, openingFor } from './surveyBank.js';
+import { decided, sideFor } from './surveyRelations.js';
 
 const areaByTopic = new Map(surveyAreas.map(area => [area.base, area]));
 
@@ -18,8 +19,9 @@ export function topicOrder(answers) {
   return order;
 }
 
-export function sequence(answers, id) {
-  const { cases } = byTopic.get(id);
+export function sequence(answers, id, version) {
+  const topic = byTopic.get(id);
+  const cases = openingFor(topic, version);
   const [first, second] = cases;
   const left = answers[first.id];
   const right = answers[second.id];
@@ -50,6 +52,18 @@ export function sequence(answers, id) {
     if (!answers[fourth.id]) return { next: fourth, progress: 3 };
   }
   return { ...complete, different: Boolean(mixed || (thirdSide && thirdSide !== complete.leaning)) };
+}
+
+export function openingItems(survey, topic) {
+  const recorded = topic.cases.filter(item => survey.initialIds.includes(item.id));
+  if (isLegacySurvey(survey.version)) return recorded;
+  const answers = Object.fromEntries(recorded.map(({ id }) => [id, survey.answers[id]]));
+  let { next } = sequence(answers, topic.id, survey.version);
+  while (next && survey.answers[next.id]) {
+    answers[next.id] = survey.answers[next.id];
+    next = sequence(answers, topic.id, survey.version).next;
+  }
+  return topic.cases.filter(item => answers[item.id]);
 }
 
 export function followUps(area, first, second) {

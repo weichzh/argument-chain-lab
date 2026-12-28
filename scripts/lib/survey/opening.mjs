@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { topics, byTopic } from '../../../src/lib/surveyBank.js';
+import { topics, byTopic, surveyVersion } from '../../../src/lib/surveyBank.js';
 import { surveyAreas } from '../../../src/data/surveyAreas.js';
 import { schools } from '../../../src/data/surveySchools.js';
 import { additionalCoverage } from '../../../src/data/survey/routing.js';
@@ -29,7 +29,7 @@ function verifySequence(topic) {
   const results = new Map();
   const answers = {};
   function visit(size) {
-    const step = sequence(answers, topic.id);
+    const step = sequence(answers, topic.id, surveyVersion);
     if (!step.next) {
       assert.equal(step.progress, 4);
       assert(size >= 2 && size <= 4, topic.id);
@@ -38,11 +38,11 @@ function verifySequence(topic) {
       results.set(key, step);
       return 1;
     }
-    const { id, index } = step.next;
+    const { id } = step.next;
     assert.equal(step.progress, size, id);
     assert.equal(answers[id], undefined, id);
-    assert(index < 6 && size < 4, id);
-    if (size < 2) assert.equal(index, size, id);
+    assert(topic.openingCases.includes(step.next) && !step.next.detail && size < 4, id);
+    if (size < 2) assert.equal(topic.openingCases[size], step.next, id);
     let paths = 0;
     for (const answer of choices) {
       answers[id] = answer;
@@ -90,8 +90,38 @@ function verifyOrder() {
   return count;
 }
 
+function verifyPlan(version, sides, expected) {
+  let state = { ...newSurvey(), version };
+  let progress = -1;
+  const seen = new Set();
+  while (state.phase === 'opening') {
+    const { next, completed, total } = openingPlan(state);
+    assert(completed > progress && completed < total, version);
+    assert(!state.answers[next.id], next.id);
+    const count = state.initialIds.length;
+    if (version === surveyVersion) {
+      assert.equal(total, topics.length * 4);
+      assert(!next.detail && count < total, next.id);
+      if (count < topics.length * 2) assert.equal(next, byTopic.get(next.topic).openingCases[Math.floor(count / topics.length)], next.id);
+      if (count < topics.length) assert(!seen.has(next.topic), next.id);
+    }
+    seen.add(next.topic);
+    progress = completed;
+    const side = sides[next.topic];
+    const choice = !side ? 'unsure' : next.side === side ? 'yes' : 'no';
+    state = reduceSurvey(state, { type: 'submit', id: next.id, choice, note: '' });
+    assert(state.answers[next.id], next.id);
+  }
+  const { next, completed, total } = openingPlan(state);
+  assert.equal(state.phase, 'initial');
+  assert.equal(next, undefined);
+  assert.equal(completed, total);
+  assert.deepEqual(seen, expected, JSON.stringify(sides));
+}
+
 function verifyClarifications() {
   const primary = new Set(surveyAreas.flatMap(({ base, paired }) => [base, paired]));
+  const allTopics = new Set(topics.map(topic => topic.id));
   const rules = [...additionalCoverage];
   for (const { core } of schools) {
     const branches = Object.keys(core).filter(id => !primary.has(id));
@@ -116,23 +146,8 @@ function verifyClarifications() {
     for (const { when, topic } of rules) {
       if (Object.entries(when).every(([id, side]) => sides[id] === side)) expected.add(topic);
     }
-    let state = newSurvey();
-    let progress = -1;
-    const seen = new Set();
-    while (state.phase === 'opening') {
-      const { next, completed, total } = openingPlan(state);
-      assert(completed > progress && completed < total, scenario);
-      assert(!state.answers[next.id], next.id);
-      seen.add(next.topic);
-      progress = completed;
-      const side = sides[next.topic];
-      const choice = !side ? 'unsure' : next.side === side ? 'yes' : 'no';
-      state = reduceSurvey(state, { type: 'submit', id: next.id, choice, note: '' });
-      assert(state.answers[next.id], next.id);
-    }
-    const { completed, total } = openingPlan(state);
-    assert.equal(completed, total);
-    assert.deepEqual(seen, expected, scenario);
+    verifyPlan('2.1.0', sides, expected);
+    verifyPlan(surveyVersion, sides, allTopics);
   }
   return scenarios.size;
 }

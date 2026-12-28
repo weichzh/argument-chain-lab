@@ -1,4 +1,4 @@
-import { savedSummary, validPublicReport } from './reportSnapshot.js';
+import { publicReport, savedSummary, validPublicReport } from './reportSnapshot.js';
 import { restoreSurvey } from './surveyState.js';
 
 const prefix = 'argument-chain-lab:report:v1:';
@@ -25,7 +25,10 @@ export function storedReports(storage) {
   const reports = [];
   for (const key of keys(storage)) {
     const item = record(storage, key);
-    if (item) reports.push({ key, savedAt: item.savedAt, card: item.card });
+    if (!item) continue;
+    const survey = restoreSurvey(item.survey);
+    const card = survey?.phase === 'result' && !survey.edit ? publicReport(survey) : item.card;
+    reports.push({ key, savedAt: item.savedAt, card });
   }
   return reports.sort((a, b) => b.savedAt - a.savedAt);
 }
@@ -39,7 +42,8 @@ export function savedReportKey(storage, survey) {
   return null;
 }
 
-export function storeReport(storage, survey, card) {
+export function storeReport(storage, survey) {
+  const card = publicReport(survey);
   if (survey.phase !== 'result' || !validPublicReport(card)) throw Error('没有可保存的报告。');
   const existing = savedReportKey(storage, survey);
   if (existing) return existing;
@@ -54,7 +58,7 @@ export function readReport(storage, key) {
   if (!item) return null;
   const survey = restoreSurvey(item.survey);
   if (survey?.phase !== 'result' || survey.edit) return null;
-  return { survey, card: item.card, savedAt: item.savedAt };
+  return { survey, savedAt: item.savedAt };
 }
 
 export function clearReports(storage) {

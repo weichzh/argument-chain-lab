@@ -1,0 +1,45 @@
+.review-app { padding: 0 max(24px, (100% - 1100px) / 2) 48px; }
+.review-app > header { display: flex; align-items: baseline; gap: 20px; padding: 26px 0; border-bottom: 1px solid var(--line); }
+.review-app > header strong { font: 800 22px/1.4 var(--serif); }
+.review-app > header span, .review-layout label, .review-originals p span { font-size: 14px; color: var(--muted); }
+.review-app > header span:last-child { margin-left: auto; }
+.review-layout { display: grid; grid-template-columns: minmax(275px, 1fr) minmax(0, 2fr); gap: 7%; margin-top: 42px; }
+.review-layout label { display: block; margin-bottom: 6px; }
+.review-topics { display: grid; grid-template-columns: 1fr 44px 44px; align-items: center; margin-bottom: 24px; }
+.review-topics button { color: var(--ink-soft); }
+.review-layout select {
+  font: inherit;
+  min-height: 46px;
+  min-width: 0;
+  width: 100%;
+  padding: 6px 9px;
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background-color: var(--sheet);
+  text-overflow: ellipsis;
+}
+.review-layout summary { color: var(--blue); font-size: 15px; line-height: 1.6; padding: 11px 0; }
+.review-originals { margin-top: 16px; }
+.review-originals p, .review-result details p { font-size: 15px; line-height: 1.75; padding-top: 13px; border-top: 1px solid var(--line); }
+.review-originals p span { display: flex; justify-content: space-between; margin-bottom: 3px; }
+.review-originals b, .review-result details b { color: var(--blue); display: block; }
+.review-trial { min-width: 0; scroll-margin-top: 8px; }
+.review-result h1 { font-size: 28px; line-height: 1.5; margin: 12px 0 18px; }
+.review-result > p { white-space: pre-line; font-size: 18px; line-height: 1.8; }
+.review-result .survey-main { margin-top: 24px; }
+.review-topics button:enabled:hover, .review-layout select:hover { color: var(--blue); }
+@media (max-width: 800px) {
+  .review-app { padding-inline: 18px; }
+  .review-app > header { gap: 10px; padding: 13px 0; }
+  .review-app > header strong { font-size: 19px; }
+  .review-app > header span { font-size: 12px; }
+  .review-layout { display: block; max-width: 620px; margin: 14px auto 0; }
+  .review-layout aside { display: grid; align-items: center; grid-template-columns: auto 1fr; gap: 0 12px; border-bottom: 1px solid var(--line); }
+  .review-layout label { margin: 0; }
+  .review-layout label[for="review-topic"] { position: absolute; clip-path: inset(100%); }
+  .review-topics { grid-column: 1 / -1; margin-bottom: 8px; }
+  .review-originals { grid-column: 1 / -1; margin-top: 0; }
+  .review-originals[open] { max-height: 42svh; overflow-y: auto; }
+  .review-trial .survey-pressure h1 { text-wrap: balance; }
+}

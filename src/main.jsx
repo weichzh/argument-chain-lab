@@ -8,6 +8,7 @@ import './styles-questions.css';
 import './styles-review.css';
 import './styles-report.css';
 import './styles-topics.css';
+import './styles-reading.css';
 import './styles-method.css';
 
 createRoot(document.getElementById('root')).render(

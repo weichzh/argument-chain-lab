@@ -1,5 +1,8 @@
 import { answerLabel, byCase, decided, linkedCase, linkOutcome, otherLabels } from './surveyEvidence.js';
 import { probes } from './surveyProbes.js';
+import { comparesAnswers } from './surveyRelations.js';
+import { personalCondition } from './surveyInquiries.js';
+import { caseForVersion } from './surveyBank.js';
 
 export function recordedChoice(row) {
   const { kind, choice, options } = row;
@@ -24,9 +27,26 @@ export const concreteCondition = row => row?.kind === 'boundary'
   && ['first', 'second', 'factor', 'additional', 'impact', 'avoid'].includes(row.choice);
 export const quote = value => '“' + value + '”';
 
+export function conditionFinding(group) {
+  const { condition, effect, inquiry } = group;
+  const own = group.checks?.find(personalCondition);
+  if (own?.kind === 'assumption') {
+    const subject = '当时对「' + byCase.get(inquiry.refs[0]).short + '」';
+    return own.note ? subject + '的理解 · ' + quote(own.note) : subject + '有其他理解';
+  }
+  if (own?.kind === 'given') return '假定' + own.alternative + '，我的看法是' + quote(own.note);
+  if (!condition || effect === 'none') return null;
+  const { alternative } = condition;
+  if (effect === 'rejected') return '我不接受这个补充假设 · ' + alternative;
+  const action = byCase.get(inquiry.refs[0]).short;
+  const answer = answerLabel(condition);
+  if (effect === 'uncertain') return '如果' + alternative + '，我拿不准是否支持「' + action + '」';
+  return '如果' + alternative + '，我' + (effect === 'same' ? '仍' : '') + answer + '「' + action + '」';
+}
+
 export function roundProof(survey, round, trail) {
   return [
-    ...round.refs.map(id => directProof({ item: byCase.get(id), ...survey.answers[id] })),
+    ...round.refs.map(id => directProof({ item: caseForVersion(id, survey.version), ...survey.answers[id] })),
     ...trail.map(followUpProof),
   ];
 }
@@ -116,8 +136,8 @@ export function testedChoice(group, changed) {
     return '威慑效果相同时，可以提前假释';
   }
   const stress = topic.stress[original.side];
-  const condition = test.kind === 'role' ? topic.roleCondition
-    : ['alternative', 'technical'].includes(trail[0].choice) ? stress[trail[0].choice].condition : stress[test.kind + 'Condition'];
+  const condition = test.condition || (test.kind === 'role' ? topic.roleCondition
+    : ['alternative', 'technical'].includes(trail[0].choice) ? stress[trail[0].choice].condition : stress[test.kind + 'Condition']);
   const prefix = test.kind === 'role' ? condition + '，' : condition + (changed ? '时，' : '，仍');
   return prefix + answerLabel(test) + '「' + topic.action + '」';
 }
@@ -145,6 +165,15 @@ function boundary(group) {
 export function reservations(survey, { core, supports, reservations, school }, groups) {
   const relevant = [...core, ...supports];
   const findings = [];
+  for (const group of relevant) {
+    if (!group.inquiry) continue;
+    const last = group.checks.at(-1);
+    const evidence = roundProof(survey, group.inquiry, group.checks);
+    const condition = conditionFinding(group);
+    if (condition && group.effect !== 'same') findings.push({ text: condition, label: '条件', evidence });
+    if (group.principle) findings.push({ text: group.principle, label: '判断依据', evidence });
+    if (last?.choice === 'limited') findings.push({ text: '仅适用于这几件事 · ' + last.scene, label: '适用范围', evidence });
+  }
   const add = (group, text, label) => {
     if (!text || findings.some(finding => finding.text === text)) return;
     findings.push({ text, label, evidence: roundProof(survey, group.round, group.trail) });
@@ -180,7 +209,7 @@ export function reservations(survey, { core, supports, reservations, school }, g
     if (['alternative', 'technical'].includes(group.trail[0]?.choice) && group.status === 'conditional') {
       add(group, testedChoice(group, true), '取舍');
     }
-    if (group.round?.start === 'difference' && group.trail[0]?.choice === 'relevant' && concreteCondition(group.trail[1])) {
+    if (comparesAnswers(group.round?.start) && group.trail[0]?.choice === 'relevant' && concreteCondition(group.trail[1])) {
       add(group, boundary(group), '条件');
     }
   }

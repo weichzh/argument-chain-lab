@@ -1,15 +1,18 @@
 import { test, expect } from 'playwright/test';
 import { readFile } from 'node:fs/promises';
-import { byCase, byTopic, surveyVersion } from '../src/lib/surveyBank.js';
+import { byCase, byTopic } from '../src/lib/surveyBank.js';
 import { currentPrompt, reduceSurvey } from '../src/lib/surveyState.js';
 import { predict } from '../src/lib/surveyEvidence.js';
 import { profile } from '../src/lib/surveyReport.js';
+import { schools, referenceKinds } from '../src/data/surveySchools.js';
+import { fieldReferences } from '../src/data/fieldReferences.js';
+import { referenceReadings } from '../src/data/referenceReadings.js';
 import { newStanceTest, readStanceTest, answerStance } from '../src/lib/stanceTest.js';
 import { STORAGE_KEY } from '../src/lib/surveyStorage.js';
 import { recordedInitial, submitChoice } from '../scripts/lib/survey/report-fixtures.mjs';
 import openings from '../scripts/fixtures/survey-openings-2.1.json' with { type: 'json' };
 
-const initial = recordedInitial(openings.criticism, surveyVersion);
+const initial = recordedInitial(openings.criticism, '2.1.0');
 const progress = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), STORAGE_KEY);
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
 
@@ -39,7 +42,10 @@ test('正文先论证、再给访谈步骤与工具，问答集中在末节', as
   await expect(page.locator('main')).toContainText(byCase.get('power.8').statement);
   await expect(page.locator('#method-practice + p + ol > li')).toHaveCount(5);
   await expect(page.locator('section[aria-labelledby="method-practice"] dt')).toHaveText(['原判断', '条件变化', '本人原话', '未决问题']);
-  await expect(page.locator('.method-source')).toHaveCount(6);
+  for (const href of ['https://academic.oup.com/book/3196', 'https://plato.stanford.edu/entries/reflective-equilibrium/',
+    'https://voteview.com/about', 'https://manifesto-project.wzb.eu/down/papers/Manifesto_Project_Party_Family_Handbook.pdf']) {
+    await expect(page.locator('.method-source[href="' + href + '"]')).toHaveCount(1);
+  }
   await expect(page.locator('body')).not.toContainText(/旧版|新版|逐题论证|题目列表|开始立场测试/);
   await click(page, '本地数据');
   await expect(page.getByRole('dialog')).not.toContainText(/旧版|新版|逐题论证|归档|AI 配置/);
@@ -49,9 +55,39 @@ test('正文先论证、再给访谈步骤与工具，问答集中在末节', as
   await expect(page.locator('#survey-scene')).toHaveText(byCase.get('power.1').statement);
 });
 
+test('方法论参照目录采用实际的核心主张、区分条件和阅读资料，查阅不改变答卷', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 610 });
+  await page.goto('/#method-references');
+  await expect(page.locator('#method-references')).toBeInViewport();
+  const original = await progress(page);
+  const guide = page.locator('.reference-guide');
+  const picker = guide.getByRole('combobox', { name: '查阅参照' });
+  await expect(picker).toHaveValue('混合经济');
+  await expect(guide).toContainText('市场竞争 · 企业自主 · 集体议价 · 再分配');
+  const catalog = [...schools, ...fieldReferences];
+  await expect(picker.locator('option')).toHaveCount(catalog.length);
+  for (const { name, kind, core, idea, requires } of catalog) {
+    await picker.selectOption(name);
+    await expect(guide).toContainText(referenceKinds[kind]);
+    await expect(guide).toContainText(idea);
+    await expect(guide.locator('.method-source')).toHaveAttribute('href', referenceReadings.get(name).href);
+    for (const [id, side] of Object.entries(core)) {
+      await expect(guide.locator('dd').first()).toContainText(byTopic.get(id).poles[side === 'a' ? 0 : 1]);
+    }
+    if (requires) await expect(guide).toContainText(byCase.get(requires).short);
+    await expect(guide).not.toContainText(/undefined|null/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await picker.selectOption('报应主义');
+  await expect(guide).toContainText('对已经造成的伤害应付出相称的代价');
+  await picker.selectOption('刑罚威慑论');
+  await expect(guide).toContainText('服满刑期也不会增加威慑');
+  expect(await progress(page)).toEqual(original);
+});
+
 test('示例按真实初答分支追问，推测可被撤回，两个流派按区分条件产生', async ({ page }) => {
   await page.goto('/#method-contrast');
-  const example = page.locator('.method-example');
+  const example = page.getByRole('figure', { name: /对照示例/ });
   const original = await progress(page);
   const pressure = reduceSurvey(initial, { type: 'pressure', topic: 'power' });
   const first = currentPrompt(pressure);
@@ -93,7 +129,7 @@ test('演讲禁令案例可以从初答进入，实际追问只核对决定权�
   await click(page, '支持');
   await click(page, '支持');
   await click(page, '先看结果');
-  await page.locator('[data-topic="power"] > summary').click();
+  await page.locator('#mark-power').click();
   await click(page, '先谈这一项');
   await expect(page.locator('#survey-scene')).toContainText('广场演讲');
   await click(page, '由居民投票决定，撤销禁令');

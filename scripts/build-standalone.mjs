@@ -1,6 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { build } from 'vite';
-import react from '@vitejs/plugin-react';
+import { standalonePage } from './standalone-page.mjs';
 import { interviewArchive } from './interview-package.mjs';
 
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
@@ -15,23 +14,7 @@ const inlineSkill = {
     }
   },
 };
-const bundle = await build({
-  configFile: false,
-  base: './',
-  plugins: [inlineSkill, react()],
-  publicDir: false,
-  logLevel: 'error',
-  build: {
-    write: false, cssCodeSplit: false, modulePreload: false, assetsInlineLimit: Infinity,
-    rolldownOptions: { input: 'src/main.jsx', output: { codeSplitting: false, format: 'es' } },
-  },
-});
-const scripts = bundle.output.filter(file => file.type === 'chunk');
-const styles = bundle.output.filter(file => file.fileName.endsWith('.css'));
-if (scripts.length !== 1 || styles.length !== 1 || bundle.output.length !== 2) throw Error('离线版需要单一脚本和样式。');
-
-const script = scripts[0].code.replace(/<\/script/gi, '<\\/script');
-const html = `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>政治立场测试 · 论证链实验室</title><style>${styles[0].source}</style></head><body><div id="root"></div><script type="module">${script}</script></body></html>`;
+const html = await standalonePage('src/main.jsx', '政治立场测试 · 论证链实验室', [inlineSkill]);
 await mkdir(output, { recursive: true });
 await writeFile(`${output}/stance-interview-${version}.zip`, skill);
 await writeFile(`${output}/argument-chain-lab-${version}.html`, html);

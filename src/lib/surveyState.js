@@ -1,9 +1,11 @@
 import {
-  answered, byCase, byTopic, planPressure, predict, progress, variedOrder,
+  answered, byCase, byTopic, pressureKeys, predict, progress, variedOrder,
 } from './surveyEvidence.js';
-import { corrections, newSurvey, noteLimit, readSurvey, validAnswer } from './surveyRecords.js';
+import { corrections, newSurvey, noteLimit, orderedRounds, readSurvey, scheduleRound, validAnswer } from './surveyRecords.js';
 import { firstMissing } from './surveySchedule.js';
-import { casePrompt, promptAt, roundPrompt, startRound } from './surveyPrompts.js';
+import { caseForVersion } from './surveyBank.js';
+import { casePrompt, promptAt, roundForKey, roundPrompt, startRound, statedCondition } from './surveyPrompts.js';
+import { inquiryKey, inquiryStillApplies, isScenario, startInquiry } from './surveyInquiries.js';
 
 export { corrections, newSurvey, noteLimit };
 
@@ -16,15 +18,35 @@ export const roundRows = (survey, round) => round.trail.map((row, i) => ({
 
 export function currentPrompt(survey) {
   const { phase, edit, check } = survey;
-  if (edit?.id) return { ...casePrompt(byCase.get(edit.id)), previous: survey.answers[edit.id] };
+  if (edit?.id) return { ...casePrompt(caseForVersion(edit.id, survey.version)), previous: survey.answers[edit.id] };
   if (edit?.key) {
     const round = survey.rounds[edit.key];
     return { ...promptAt({ ...round, trail: round.trail.slice(0, edit.index) }, survey), previous: round.trail[edit.index] };
   }
-  if (phase === 'opening') return casePrompt(firstMissing(survey));
+  if (phase === 'opening') return casePrompt(caseForVersion(firstMissing(survey).id, survey.version));
   if (phase === 'pressure') return roundPrompt(currentRound(survey), survey);
-  if (phase === 'verify') return casePrompt(byCase.get(check.ids[check.index]));
+  if (phase === 'verify') return casePrompt(caseForVersion(check.ids[check.index], survey.version));
   return null;
+}
+
+function interleave(survey) {
+  if (!isScenario(roundPrompt(currentRound(survey), survey)?.kind)) return survey.run;
+  const { keys, index } = survey.run;
+  const pending = [];
+  for (const key of keys.slice(index + 1)) {
+    if (!key.endsWith('/inquiry')) continue;
+    const round = survey.rounds[key] || roundForKey(survey, key);
+    if (round && isScenario(roundPrompt(round, survey)?.kind)) pending.push(key);
+  }
+  if (!pending.length) return survey.run;
+  const started = pending.filter(key => survey.rounds[key]?.trail.length);
+  const limit = pending.length === 3 ? 2 : 3;
+  const peers = started.length >= limit - 1 ? started : pending;
+  const last = key => survey.roundOrder.lastIndexOf(key);
+  const active = peers.reduce((a, b) => last(a) <= last(b) ? a : b);
+  const order = keys.filter(key => key !== active);
+  order.splice(index, 0, active);
+  return { ...survey.run, keys: order };
 }
 
 function pendingRound(survey, run, focusedKey) {
@@ -32,8 +54,7 @@ function pendingRound(survey, run, focusedKey) {
   for (let index = run.index; index < run.keys.length; index++) {
     const key = run.keys[index];
     if (key === focusedKey) continue;
-    const [id, kind] = key.split('/');
-    const round = survey.rounds[key] || startRound(survey, byTopic.get(id), kind === 'critique');
+    const round = survey.rounds[key] || roundForKey(survey, key);
     if (round && roundPrompt(round, survey)) {
       return { key, round, run: { keys: run.keys, index } };
     }
@@ -55,9 +76,15 @@ function nextPressure(survey, run) {
 function focusRound(survey, key) {
   const { run } = survey;
   if (run?.keys[run.index] === key) return nextPressure(survey, run);
-  if (run?.resume?.keys[run.resume.index] === key) return nextPressure(survey, run.resume);
   const focused = { keys: [key], index: 0 };
   if (run) focused.resume = run.resume || run;
+  if (run?.resume) {
+    for (const id of run.keys.slice(run.index)) {
+      const round = survey.rounds[id];
+      if (round?.trail.length && roundPrompt(round, survey)) focused.resume = scheduleRound(focused.resume, id);
+    }
+    if (focused.resume.keys[focused.resume.index] === key) return nextPressure(survey, focused.resume);
+  }
   return nextPressure(survey, focused);
 }
 
@@ -98,6 +125,8 @@ export function dependentRounds(survey, id, answer) {
     if (round.refs.includes(id)) return true;
     if (!answer || key.endsWith('/critique')) return false;
     const topic = byTopic.get(round.topic);
+    if (round.start === 'inquiry') return byCase.get(id).topic === topic.id && !inquiryStillApplies(round, updated, topic);
+    if (!survey.answers[id]) return false;
     const before = startRound(survey, topic, false);
     const after = startRound(updated, topic, false);
     return before.start !== after.start || before.refs.join() !== after.refs.join();
@@ -116,28 +145,42 @@ function archive(survey, keys) {
   return { ...survey, history: [...(survey.history || []), ...history] };
 }
 
-function refreshAgenda(survey) {
-  const { phase, run, check } = survey;
+function refreshRounds(survey) {
+  const { phase, run } = survey;
   const next = run ? nextPressure(survey, run) : { ...survey };
-  if (phase === 'pressure') return next;
-  next.phase = phase;
+  if (survey.roundOrder) next.roundOrder = orderedRounds(next.rounds, survey.roundOrder);
+  if (phase !== 'pressure') next.phase = phase;
+  return next;
+}
+
+function refreshAgenda(survey) {
+  const { phase, check } = survey;
+  const next = refreshRounds(survey);
   if (phase === 'opening' && !firstMissing(next)) next.phase = 'initial';
   if (!check || phase === 'reveal') return next;
   const verified = nextCheck(next, check.mode, check.ids, check.index);
   return phase === 'verify' ? verified : { ...next, check: verified.check };
 }
 
+function recordDirect(survey, id, answer) {
+  const answers = { ...survey.answers, [id]: answer };
+  if (!survey.answers[id] && !survey.rounds[inquiryKey(byCase.get(id).topic)]) return { ...survey, answers };
+  const stale = dependentRounds(survey, id, answer);
+  if (!stale.length) return { ...survey, answers };
+  const rounds = Object.fromEntries(Object.entries(survey.rounds).filter(([key]) => !stale.includes(key)));
+  return { ...archive(survey, stale), answers, rounds };
+}
+
+export function changesContinuation(version, before, after) {
+  return before.choice !== after.choice || statedCondition(version, before) !== statedCondition(version, after);
+}
+
 function replaceAnswer(survey, answer, keepPlace) {
   const { edit } = survey;
   const next = { ...survey, edit: null };
-  if (edit.id) {
-    const stale = dependentRounds(survey, edit.id, answer);
-    const rounds = Object.fromEntries(Object.entries(survey.rounds).filter(([key]) => !stale.includes(key)));
-    const answers = { ...survey.answers, [edit.id]: answer };
-    return refreshAgenda({ ...archive(next, stale), answers, rounds });
-  }
+  if (edit.id) return refreshAgenda(recordDirect(next, edit.id, answer));
   const original = survey.rounds[edit.key];
-  if (original.trail[edit.index].choice === answer.choice) {
+  if (!changesContinuation(survey.version, original.trail[edit.index], answer)) {
     const trail = original.trail.map((row, index) => index === edit.index ? answer : row);
     return { ...next, rounds: { ...next.rounds, [edit.key]: { ...original, trail } } };
   }
@@ -145,10 +188,15 @@ function replaceAnswer(survey, answer, keepPlace) {
   if (edit.index === 0) delete round.legacyFact;
   const rounds = { ...survey.rounds, [edit.key]: round };
   const updated = { ...archive(next, [edit.key]), rounds };
-  if (keepPlace || survey.check || !['pressure', 'result'].includes(survey.phase)) return refreshAgenda(updated);
+  if (survey.roundOrder) updated.roundOrder = orderedRounds(rounds, survey.roundOrder);
+  if (keepPlace || survey.check || !['pressure', 'result'].includes(survey.phase)) {
+    if (roundPrompt(round, updated)) updated.run = scheduleRound(updated.run, edit.key);
+    return refreshAgenda(updated);
+  }
   if (survey.phase !== 'pressure') return focusRound(updated, edit.key);
   const index = survey.run.keys.indexOf(edit.key);
   if (index < 0) return focusRound(updated, edit.key);
+  if (index > survey.run.index) return refreshAgenda(updated);
   return nextPressure(updated, { ...survey.run, index });
 }
 
@@ -167,9 +215,16 @@ function submit(survey, event) {
     const key = roundKey(survey);
     const round = currentRound(survey);
     const rounds = { ...survey.rounds, [key]: { ...round, trail: [...round.trail, entry] } };
-    return nextPressure({ ...survey, rounds }, survey.run);
+    const next = { ...survey, rounds };
+    if (survey.roundOrder || round.start === 'inquiry') {
+      const order = survey.roundOrder || orderedRounds(survey.rounds, null);
+      next.roundOrder = [...order, key];
+    }
+    const rotate = isScenario(prompt.kind) && ['yes', 'no'].includes(entry.choice);
+    return nextPressure(next, rotate ? interleave(next) : survey.run);
   }
-  const next = { ...survey, answers: { ...survey.answers, [prompt.id]: entry } };
+  const recorded = recordDirect(survey, prompt.id, entry);
+  const next = recorded.rounds === survey.rounds ? recorded : refreshRounds(recorded);
   if (survey.phase === 'opening') {
     next.initialIds = [...survey.initialIds, prompt.id];
     return firstMissing(next) ? next : { ...next, phase: 'initial' };
@@ -227,8 +282,12 @@ export function reduceSurvey(survey, event) {
   if (event.type === 'pressure') {
     if (event.topic && !byTopic.has(event.topic)) return survey;
     const next = { ...survey, check: null };
+    if (event.inquiry) {
+      if (event.challenge || !event.topic || !startInquiry(survey, byTopic.get(event.topic))) return survey;
+      return focusRound(next, inquiryKey(event.topic));
+    }
     if (event.topic) return focusRound(next, event.topic + (event.challenge ? '/critique' : ''));
-    return nextPressure(next, run || { keys: planPressure(survey), index: 0 });
+    return nextPressure(next, run || { keys: pressureKeys(survey), index: 0 });
   }
   return survey;
 }

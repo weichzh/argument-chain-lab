@@ -1,18 +1,24 @@
-import { concreteCondition, jointFinding, recordedChoice, roundProof, quote } from './surveyFindings.js';
+import { schools } from '../data/surveySchools.js';
+import { fieldReferences } from '../data/fieldReferences.js';
+import { concreteCondition, conditionFinding, jointFinding, recordedChoice, roundProof, quote } from './surveyFindings.js';
 import { matchSchools } from './surveyMatch.js';
 import {
   answered, answerLabel, attemptCurrent, byCase, byTopic, decided, discrepancy, evidence, otherLabels, responses, roundSubject, sideIndex, topics,
 } from './surveyEvidence.js';
 import { corrections, roundRows } from './surveyState.js';
 import { selectedNote } from './surveySummary.js';
+import { comparesAnswers } from './surveyRelations.js';
+import { checkedDirection, inquiryFinding, inquiryKey, inquiryKinds } from './surveyInquiries.js';
+import { caseForVersion, usesInquiries } from './surveyBank.js';
 
 export const kindNames = {
+  ...inquiryKinds,
   defence: '武力防卫的条件',
   resistance: '抵抗的手段', motive: '抵抗的理由',
   association: '公共事务由谁决定', cooperation: '自愿协商的限度', production: '生产与分配',
   opening: '初答', reason: '当时的理由', role: '换个角度', cost: '新的代价', effect: '没有预期的好处',
   conflict: '共同情境', swap: '互换身份', authority: '决定权与结果', fact: '补充事实', missing: '需要了解的情况', mandate: '执政的条件', minimum: '基本生活保障', ownership: '企业的所有权', custom: '家庭与权利',
-  difference: '两次判断的依据', boundary: '适用条件', unclear: '犹豫的原因', shared: '可能的共同准则',
+  difference: '两次判断的依据', parallel: '不同情境的判断', boundary: '适用条件', unclear: '犹豫的原因', shared: '可能的共同准则',
   comparison: '能否比较', scope: '适用范围', remaining: '仍然在意的理由', critique: '对概括的意见',
 };
 export const choiceText = row => row.options?.[row.choice] || otherLabels[row.choice];
@@ -27,15 +33,21 @@ export function reportGroup(survey, topic, initial) {
   const base = evidence(survey, topic, initial);
   const round = survey.rounds[topic.id];
   const trail = !initial && round ? roundRows(survey, round).filter(answered) : [];
+  const inquiry = !initial && survey.rounds[inquiryKey(topic.id)];
+  const checks = inquiry ? roundRows(survey, inquiry) : [];
+  const finding = inquiryFinding(checks);
   const critique = survey.rounds[topic.id + '/critique'];
   const revised = trail.some(row => row.choice === 'revise');
-  const disputed = critique?.trail.some(answered) || trail.some(row => row.kind === 'difference' && row.choice === 'reject');
+  const disputed = critique?.trail.some(answered) || trail.some(row => comparesAnswers(row.kind) && row.choice === 'reject');
   const conditional = trail.some(row => ['role', 'cost', 'effect', 'minimum', 'mandate', 'defence'].includes(row.kind)
     && decided(row) && row.choice !== survey.answers[round.refs[row.kind === 'defence' ? 1 : 0]].choice);
   const qualified = trail.some(row => ['personal', 'exception', 'incomparable', 'equal', 'open', 'reject', 'consent', 'own', 'unsure', 'independent', 'different'].includes(row.choice));
-  const status = revised ? 'revised' : disputed ? 'disputed' : conditional ? 'conditional' : qualified ? 'open' : base.status;
-  const side = disputed || revised ? null : base.side;
-  return { ...base, side, status, responseStatus: base.status, direction: side && base.direction, trail, round };
+  const open = qualified || (finding.open && !base.comparison);
+  const status = revised ? 'revised' : disputed ? 'disputed' : conditional || finding.conditional ? 'conditional'
+    : open ? 'open' : finding.principle && base.status === 'aligned' ? 'explained' : base.status;
+  const side = checkedDirection(base.side, disputed || revised, finding.effect);
+  return { ...base, side, status, responseStatus: base.status, direction: side && base.direction, trail, round,
+    checks, inquiry, principle: finding.principle, condition: finding.given, effect: finding.effect };
 }
 
 export const resolutions = {
@@ -46,6 +58,7 @@ export const resolutions = {
 export function tendency(group) {
   if (group.status === 'revised') return '看法已变';
   if (group.status === 'disputed') return '有异议';
+  if (group.effect === 'changed') return '分情形';
   if (group.direction) return group.direction;
   const resolution = resolutions[group.trail.at(-1)?.choice];
   if (resolution) return resolution;
@@ -54,15 +67,17 @@ export function tendency(group) {
   return group.rows.length ? '待核对' : '未答';
 }
 
-function headline(groups) {
+function headline(groups, version) {
   const current = groups.filter(g => !['disputed', 'revised'].includes(g.status));
   const eligible = current.filter(group => group.side);
-  const settled = eligible.filter(group => group.status === 'aligned');
+  const settled = eligible.filter(group => ['aligned', 'explained'].includes(group.status));
   const selected = [...settled, ...eligible.filter(g => !settled.includes(g))].slice(0, 2);
-  const views = selected.map(g => g.topic.positions[sideIndex(g.side)]);
+  const views = selected.map(g => usesInquiries(version) ? '「' + g.direction + '」' : g.topic.positions[sideIndex(g.side)]);
   if (views.length > 1) return `你倾向${views[0]}，也赞成${views[1]}。`;
   if (views.length) return `你倾向${views[0]}。`;
-  const clear = current.flatMap(g => g.clear);
+  const changed = current.find(group => group.effect === 'changed');
+  if (changed) return conditionFinding(changed) + '。';
+  const clear = current.flatMap(g => g.rows.filter(decided));
   const splitGroups = current.filter(group => ['yes', 'no'].some(choice =>
     new Set(group.clear.filter(row => row.choice === choice).map(row => row.side)).size === 2));
   const split = splitGroups.find(group => group.trail.length) || splitGroups[0];
@@ -84,6 +99,7 @@ function reflections(survey, groups, match) {
   const choices = [];
   const relevant = new Set(match?.agreement.flatMap(entry => entry.evidence.map(row => byCase.get(row.id)?.topic)));
   for (const [key, round] of Object.entries(survey.rounds)) {
+    if (round.start === 'inquiry') continue;
     if (match && !round.refs.some(id => relevant.has(byCase.get(id).topic))) continue;
     const topic = byTopic.get(round.topic);
     const group = groups.find(group => group.topic === topic);
@@ -91,7 +107,9 @@ function reflections(survey, groups, match) {
     if (!trail.length) continue;
     const evidence = roundProof(survey, round, trail);
     const quoted = selectedNote(trail);
-    if (quoted) quotes.push({ text: quote(quoted.note), evidence });
+    if (quoted && (quoted.choice === 'own' || quoted.choice === 'reject' || quoted.kind === 'association')) {
+      quotes.push({ text: quote(quoted.note), evidence });
+    }
     if (match) continue;
     const fact = trail.find(row => row.kind === 'fact' && decided(row));
     const boundary = trail.find(concreteCondition);
@@ -112,10 +130,10 @@ function reflections(survey, groups, match) {
 
 export function profile(survey) {
   const groups = reportGroups(survey, false);
-  const { match, fields, coverage, overall } = matchSchools(survey, groups);
+  const { match, fields, coverage, overall } = matchSchools(survey, groups, schools, fieldReferences);
   const reflection = match?.limits.length ? null : reflections(survey, groups, match);
   return {
-    headline: match?.name || '还没有明确的流派', idea: match ? match.idea : headline(groups),
+    headline: match?.name || '还没有明确的流派', idea: match ? match.idea : fields.some(field => field.match) ? '' : headline(groups, survey.version),
     match, groups, reflection, fields, coverage, overall,
   };
 }
@@ -125,7 +143,7 @@ export function surveyExcerpt(survey, key) {
   const topic = byTopic.get(key.split('/')[0]);
   const refs = round?.trail.length || round?.start === 'critique' ? round.refs : evidence(survey, topic, false).rows.map(row => row.item.id);
   const rows = refs.map(id => {
-    const item = byCase.get(id);
+    const item = caseForVersion(id, survey.version);
     const answer = survey.answers[id];
     return {
       kind: 'opening', topic: byTopic.get(item.topic).title, situation: item.statement, question: '你支持吗？',
@@ -142,8 +160,8 @@ export function surveyExcerpt(survey, key) {
   return { schema: 'stance-interview-topic', version: 2, topic: topic.title, ...(subject && { subject }), answers: rows };
 }
 
-export function pastExcerpt({ key, round, answers }) {
-  return surveyExcerpt({ answers, rounds: { [key]: round } }, key);
+export function pastExcerpt({ key, round, answers }, version) {
+  return surveyExcerpt({ version, answers, rounds: { [key]: round } }, key);
 }
 
 export const attemptTitle = attempt => !decided(attempt.answer) ? '这次还不能判断'
@@ -151,14 +169,19 @@ export const attemptTitle = attempt => !decided(attempt.answer) ? '这次还不�
 
 export function surveyText(survey) {
   const initial = survey.phase === 'initial';
-  const { headline, idea, match, reflection, fields, coverage, overall } = profile(survey);
+  const { headline, idea, match, reflection, fields, coverage, overall, groups } = profile(survey);
   const lines = [initial ? '初步倾向' : '立场', ''];
   if (!initial) {
-    if (overall) lines.push('跨领域参照 · ' + overall.name, '依据来自' + coverage.join('、'), '');
+    if (overall) lines.push('跨领域参照 · ' + overall.name, '依据来自' + overall.coverage.join('、'), '');
     else lines.push('暂未找到跨领域参照', '');
     lines.push('各领域倾向', ...fields.map(field => field.title + ' · ' + field.summary), '');
+    for (const field of fields) {
+      for (const reference of field.references) lines.push(field.title + ' · ' + reference.name, reference.agreement[0].text, '');
+    }
     const label = match?.scope || coverage.join('、');
-    if (!overall) lines.push((match ? label + '参照 · ' : '') + headline);
+    if (overall && match !== overall) lines.push(overall.idea, '认同', ...overall.agreement.map(entry => entry.text), '');
+    if (match && match !== overall) lines.push(label + '参照 · ' + headline);
+    if (!match && !fields.some(field => field.match)) lines.push(headline);
     if (idea) lines.push(idea);
     lines.push('');
     if (match) lines.push('认同', ...match.agreement.map(entry => entry.text), '');
@@ -174,17 +197,20 @@ export function surveyText(survey) {
       lines.push('');
     }
   }
-  for (const group of reportGroups(survey, initial)) {
+  for (const group of initial ? reportGroups(survey, true) : groups) {
     const { topic, rows } = group;
     if (rows.length) lines.push(`${topic.title} · ${tendency(group)}`);
   }
   if (!initial) {
+    const confirmed = groups.filter(group => group.principle);
+    if (confirmed.length) lines.push('', '本人确认的判断依据', ...confirmed.map(group => group.topic.title + ' · ' + group.principle));
     for (const [key, round] of Object.entries(survey.rounds)) {
       if (!round.trail.some(answered)) continue;
       const excerpt = surveyExcerpt(survey, key);
-      lines.push('', (excerpt.subject || excerpt.topic) + (key.endsWith('/critique') ? ' · 对概括的意见' : ' · 压力测试'));
+      const section = round.start === 'inquiry' ? '换个情境' : round.start === 'critique' ? '对概括的意见' : '压力测试';
+      lines.push('', (excerpt.subject || excerpt.topic) + ' · ' + section);
       for (const row of excerpt.answers) {
-        lines.push(row.situation + row.question, row.choice === 'own' ? row.note : row.label);
+        lines.push((row.kind === 'interpret' ? '待核对的解释 · ' : '') + row.situation + row.question, row.choice === 'own' ? row.note : row.label);
         if (row.note && row.choice !== 'own') lines.push(row.note);
       }
     }
@@ -192,7 +218,7 @@ export function surveyText(survey) {
   if (!initial && survey.history?.length) {
     lines.push('', '修改前的追问（不计入当前结果）');
     for (const entry of survey.history) {
-      const excerpt = pastExcerpt(entry);
+      const excerpt = pastExcerpt(entry, survey.version);
       lines.push('', excerpt.subject || excerpt.topic);
       for (const row of excerpt.answers) {
         lines.push(row.situation + row.question, row.choice === 'own' ? row.note : row.label);
@@ -202,7 +228,7 @@ export function surveyText(survey) {
   }
   if (!initial && survey.attempts.length) lines.push('', '推测核对记录');
   for (const attempt of initial ? [] : survey.attempts) {
-    const item = byCase.get(attempt.id);
+    const item = caseForVersion(attempt.id, survey.version);
     lines.push('', `${attemptTitle(attempt)}${attemptCurrent(survey, attempt) ? '' : '（后来修改过回答）'}`, item.statement);
     lines.push(`测试推测为「${responses[attempt.expected]}」，实际回答为「${answerLabel(attempt.answer)}」。`);
     if (attempt.correction) lines.push(corrections[attempt.correction]);

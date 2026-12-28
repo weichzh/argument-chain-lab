@@ -1,11 +1,17 @@
-import { byCase } from './surveyBank.js';
+import { byCase, caseForVersion } from './surveyBank.js';
 import { directProof, endorsement, roundProof } from './surveyFindings.js';
 import { probes } from './surveyProbes.js';
+import { supportsClaim } from './referencePolicy.js';
 
 export function expressed(group, side) {
-  if (!group || group.side !== side || ['disputed', 'revised'].includes(group.status)) return false;
+  if (!group) return false;
   const same = group.clear.filter(row => row.side === side);
-  return same.length >= 2 && same.some(row => row.choice === 'yes');
+  return supportsClaim({
+    sameDirection: group.side === side,
+    endorsed: same.some(row => row.choice === 'yes'),
+    corroborated: same.length >= 2,
+    withdrawn: ['disputed', 'revised'].includes(group.status),
+  });
 }
 
 function detailEvidence(detail, groups) {
@@ -42,16 +48,23 @@ export function supportedAgreement(survey, result, groups, tested, distinction) 
     }
     add(directProof(endorsement(group)));
     if (topic === 'power' && group.side === 'b') {
-      for (const row of group.rows.filter(row => ['power.1', 'power.2', school.requires].includes(row.item.id))) add(directProof(row));
+      for (const row of group.rows.filter(row => ['power.1', 'power.2'].includes(row.item.id))) add(directProof(row));
     }
   }
-  for (const id of school.declined || []) add(directProof({ item: byCase.get(id), ...survey.answers[id] }));
+  for (const id of [school.requires, school.prerequisite, ...(school.declined || [])].filter(Boolean)) {
+    add(directProof({ item: caseForVersion(id, survey.version), ...survey.answers[id] }));
+  }
   if (distinction) add(directProof(endorsement(distinction)));
   for (const detail of school.details || []) {
     const evidence = detailEvidence(detail, map);
     if (!evidence) continue;
     evidence.forEach(add);
     return { text: detail.text, evidence: [...proof.values()] };
+  }
+  if (core.length === 1 && proof.size === 1) {
+    const [group] = core;
+    const supporting = group.clear.find(row => row.side === group.side && !proof.has(row.item.id));
+    add(directProof(supporting));
   }
   return { text: school.agreement, evidence: [...proof.values()] };
 }

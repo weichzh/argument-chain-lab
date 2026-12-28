@@ -88,7 +88,7 @@ function checkPausedRounds() {
   for (const first of consentTopics) for (const second of consentTopics) {
     if (first === second) continue;
     const ids = [first + '.1', first + '.2', second + '.1', second + '.2', 'speech.1'];
-    const answers = Object.fromEntries(ids.map(id => [id, { choice: 'yes', note: '' }]));
+    const answers = Object.fromEntries(ids.map(id => [id, { choice: 'no', note: '' }]));
     const base = restoreSurvey({ ...newSurvey(), phase: 'result', initialIds: ids, answers });
     const start = reduceSurvey(base, { type: 'pressure' });
     const original = currentPrompt(start).topic;

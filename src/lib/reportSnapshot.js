@@ -1,3 +1,6 @@
+import { reportDomains } from '../data/reportDomains.js';
+import { referenceKinds } from '../data/surveySchools.js';
+import { shareSummary } from './referencePolicy.js';
 import { profile } from './surveyReport.js';
 import { endorsement } from './surveyFindings.js';
 
@@ -8,31 +11,50 @@ function publicProfile(survey) {
   const answers = Object.fromEntries(Object.entries(survey.answers).map(([id, row]) => [id, withoutNote(row)]));
   const rounds = Object.fromEntries(Object.entries(survey.rounds).map(([key, round]) => [key, {
     topic: round.topic, start: round.start, refs: round.refs, legacyFact: round.legacyFact,
-    trail: round.trail.map(row => ({ kind: row.kind, ...withoutNote(row) })),
+    trail: round.trail.map(row => ({ kind: row.kind, explanation: row.explanation, ...withoutNote(row) })),
   }]));
   return profile({ version: survey.version, initialIds: survey.initialIds, answers, rounds, attempts: [] });
 }
 
-function summary({ headline, match }) {
-  return { headline, agreement: match?.agreement[0]?.text || '' };
+function excerpt(match) {
+  return { name: match.name, agreement: match.agreement[0].text };
 }
 
-export function publicReport(survey) {
-  return summary(publicProfile(survey));
-}
-
-function fieldSummary(field, groups) {
-  if (field.match) return summary({ headline: field.match.name, match: field.match });
+function fieldExcerpt(field, groups) {
+  if (field.match) return { title: field.title, ...excerpt(field.match) };
   const [signal] = field.signals;
-  if (!signal) return { headline: '还没有明确的流派', agreement: '' };
+  if (!signal) return null;
   const group = groups.find(row => row.topic.id === signal.id);
-  return { headline: signal.direction, agreement: '支持「' + endorsement(group).item.short + '」' };
+  return { title: field.title, name: signal.direction, agreement: '支持「' + endorsement(group).item.short + '」' };
 }
 
 export function shareChoices(survey) {
   const position = publicProfile(survey);
-  const fields = new Map(position.fields.map(field => [field.id, fieldSummary(field, position.groups)]));
-  return { main: summary(position), fields };
+  const overall = position.overall && excerpt(position.overall);
+  const fields = new Map();
+  const options = [];
+  const first = position.fields.find(field => field.match) || position.fields.find(field => field.signals.length);
+  const defaultId = overall ? 'overall' : first?.id || 'none';
+  const main = shareSummary({ selected: false, overall, field: first && fieldExcerpt(first, position.groups) });
+  if (overall) options.push({ id: 'overall', title: '跨领域参照', card: main, kind: referenceKinds[position.overall.kind] });
+  for (const field of position.fields) {
+    const data = fieldExcerpt(field, position.groups);
+    const card = shareSummary({ selected: true, overall, field: data });
+    fields.set(field.id, card);
+    if (data) options.push({ id: field.id, title: field.title, card, kind: referenceKinds[field.match?.kind] || '倾向' });
+  }
+  if (!options.length) options.push({ id: 'none', title: '', card: main });
+  return { main, fields, options, defaultId };
+}
+
+export function publicReport(survey) {
+  return shareChoices(survey).main;
+}
+
+export function headlineParts(headline) {
+  const field = reportDomains.find(row => headline.startsWith(row.title + ' · '));
+  if (!field) return { title: '', name: headline };
+  return { title: field.title, name: headline.slice(field.title.length + 3) };
 }
 
 const limits = { headline: 24, agreement: 120 };

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { verifyCatalog } from './lib/survey/catalog.mjs';
+import { verifyInquirySections } from './lib/survey/inquiry-catalog.mjs';
 import { schools } from '../src/data/surveySchools.js';
+import { fieldReferences } from '../src/data/fieldReferences.js';
 import { domainOf, reportDomains } from '../src/data/reportDomains.js';
 import { directionNames, directionPairs } from '../src/data/reportDirections.js';
 import { markers } from '../src/lib/reportArt.js';
@@ -9,6 +11,7 @@ import { answerLabel, planPressure, predict } from '../src/lib/surveyEvidence.js
 import { probes } from '../src/lib/surveyProbes.js';
 import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey, roundRows } from '../src/lib/surveyState.js';
 import { profile, spoken } from '../src/lib/surveyReport.js';
+import { signalGroups } from '../src/lib/surveyMatch.js';
 
 const choices = ['yes', 'no', 'unsure'];
 function answer(survey, choice) {
@@ -41,19 +44,38 @@ function verifyDomains() {
   assert.equal(entries.length, new Set(entries.map(([, label]) => label)).size, '议题简称重复');
   for (const section of sections) {
     assert(Object.keys(section.topics).length && section.label && section.title, section.id);
+    if (section.separate) {
+      assert(section.separate.length > 0 && section.separate.length < Object.keys(section.topics).length);
+      assert.equal(new Set(section.separate).size, section.separate.length);
+      assert(section.separate.every(id => Object.hasOwn(section.topics, id)), section.id);
+    }
     for (const [id, label] of Object.entries(section.topics)) assert(label && label.length <= 3, id);
   }
 }
 
 function verifyEvidence(survey) {
-  const { match, fields, overall, coverage } = profile(survey);
+  const { match, fields, overall, groups } = profile(survey);
+  const map = new Map(groups.map(group => [group.topic.id, group]));
   if (overall) {
-    assert.equal(overall, match);
-    assert(!overall.scope && coverage.length > 1, overall.name);
+    assert.equal(overall.kind, 'tradition');
+    assert(!overall.scope && overall.coverage.length > 1, overall.name);
+    assert.equal(overall.coverage.length, new Set(overall.coverage).size);
   }
   for (const field of fields) {
     for (const id of field.core) assert.equal(domainOf.get(id), field.id, field.title);
-    for (const { id } of field.signals) assert.equal(domainOf.get(id), field.id, field.title);
+    for (const { id, direction } of field.signals) {
+      assert.equal(domainOf.get(id), field.id, field.title);
+      assert.equal(map.get(id).direction, direction, id);
+    }
+    const domain = reportDomains.find(row => row.id === field.id);
+    if (!field.match?.domains) {
+      for (const ids of signalGroups(domain)) {
+        const picks = field.signals.filter(row => ids.includes(row.id));
+        assert.equal(picks.length, Number(ids.some(id => map.get(id).side)), field.title + ' ' + ids.join('/'));
+      }
+    }
+    const names = [field.match, ...field.references].filter(Boolean).map(row => row.name);
+    assert.equal(new Set(names).size, names.length, field.title);
     assert(field.tendency && field.summary.includes(field.tendency), field.title);
     if (field.match) {
       assert(field.summary.includes(field.match.name) && field.tendency !== field.match.name, field.title);
@@ -64,7 +86,7 @@ function verifyEvidence(survey) {
   for (const round of Object.values(survey.rounds)) {
     for (const row of roundRows(survey, round)) sources.set(row.id, [row.scene + row.question, spoken(row)]);
   }
-  for (const reference of [match, ...fields.map(field => field.match)].filter(Boolean)) {
+  for (const reference of [match, overall, ...fields.flatMap(field => [field.match, ...field.references])].filter(Boolean)) {
     for (const entry of [...reference.agreement, ...reference.limits]) {
       assert(entry.text && entry.evidence.length, reference.name);
       assert.equal(new Set(entry.evidence.map(row => row.id)).size, entry.evidence.length, entry.text);
@@ -84,8 +106,8 @@ function verifyPairs(topic) {
         const survey = restoreSurvey({ ...newSurvey(), phase: 'result', answers });
         const positive = observations.find(([, choice]) => choice === 'yes')?.[0];
         for (const item of topic.cases.slice(2)) {
-          const expected = positive && !answers[item.id] && observations.every(([other, choice]) =>
-            other.context === item.context && choice === (other.side === positive.side ? 'yes' : 'no'));
+          const expected = positive && !item.detail && !answers[item.id] && observations.every(([other, choice]) =>
+            !other.detail && other.context === item.context && choice === (other.side === positive.side ? 'yes' : 'no'));
           const lock = predict(survey, item);
           assert.equal(Boolean(lock), Boolean(expected), [first.id, left, second.id, right, item.id].join(' '));
           if (lock) {
@@ -108,7 +130,7 @@ function verifySchool(school) {
     const side = core[item.topic];
     state = answer(state, item.id === school.prerequisite ? 'yes' : !side ? 'unsure' : item.side === side ? 'yes' : 'no');
   }
-  for (const id of Object.keys(core)) assert(state.answers[id + '.2'], name + ' 未覆盖 ' + id);
+  for (const id of Object.keys(core)) assert(byTopic.get(id).openingCases.slice(0, 2).every(item => state.answers[item.id]), name + ' 未覆盖 ' + id);
   const topic = probe ? probes[probe[0]].topic : reason?.topic;
   if (topic) {
     assert(planPressure(state).includes(topic), name + ' 缺少区分性追问');
@@ -128,8 +150,9 @@ function verifySchool(school) {
   assert.equal(match?.name, name);
   const domains = new Set(Object.keys(core).map(id => domainOf.get(id)));
   assert.deepEqual(coverage, reportDomains.filter(domain => domains.has(domain.id)).map(domain => domain.title), name);
-  const represented = fields.filter(field => field.match?.name === name);
-  assert.equal(represented.length, Number(domains.size === 1), name);
+  const represented = fields.filter(field => field.match?.name === name).map(field => field.id);
+  const expected = school.field || (domains.size === 1 ? [...domains][0] : null);
+  assert.deepEqual(represented, expected ? [expected] : [], name);
   verifyEvidence(state);
   let supplemented = reduceSurvey(state, { type: 'verify', mode: 'all' });
   while (supplemented.phase === 'verify') supplemented = answer(supplemented, 'unsure');
@@ -152,7 +175,8 @@ function verifySchool(school) {
     assert(proof.some(row => row.id === id), name + ' 缺少依据 ' + id);
     const edit = reduceSurvey(state, { type: 'edit', id });
     const changed = answer(edit, 'unsure');
-    const { match: revised, fields: revisedFields } = profile(changed);
+    const { match: revised, fields: revisedFields, overall } = profile(changed);
+    assert.notEqual(overall?.name, name, name + ' 总参照沿用了撤回的证据 ' + id);
     assert.notEqual(revised?.name, name, name + ' 沿用了撤回的证据 ' + id);
     assert(!revisedFields.some(field => field.match?.name === name), name + ' 的领域结论沿用了撤回的证据 ' + id);
     verifyEvidence(changed);
@@ -160,8 +184,47 @@ function verifySchool(school) {
   return required.size;
 }
 
+function verifyFieldReference({ name, core, field, requires }) {
+  const domain = field || domainOf.get(Object.keys(core)[0]);
+  const respond = state => {
+    const item = byCase.get(currentPrompt(state).id);
+    const side = core[item.topic];
+    if (item.id === requires) return answer(state, 'yes');
+    return answer(state, !side || item.index >= 2 ? 'unsure' : item.side === side ? 'yes' : 'no');
+  };
+  let state = newSurvey();
+  while (state.phase === 'opening') state = respond(state);
+  state = reduceSurvey(reduceSurvey(state, { type: 'report' }), { type: 'verify', mode: 'all' });
+  while (state.phase === 'verify') state = respond(state);
+  assert.equal(state.phase, 'result');
+  assert.deepEqual(restoreSurvey(state), state);
+  const { fields, overall } = profile(state);
+  const match = fields.find(field => field.id === domain).match;
+  assert.equal(match?.name, name);
+  assert.equal(overall, null);
+  verifyEvidence(state);
+  const required = Object.keys(core).map(id => {
+    if (requires && byCase.get(requires).topic === id) return requires;
+    return match.agreement[0].evidence.find(row => byCase.get(row.id)?.topic === id).id;
+  });
+  for (const id of required) {
+    assert.equal(state.answers[id].choice, 'yes', name);
+    assert(match.agreement[0].evidence.some(row => row.id === id), name + ' 缺少依据 ' + id);
+    const changed = answer(reduceSurvey(state, { type: 'edit', id }), 'unsure');
+    const revised = profile(changed);
+    assert(!revised.fields.some(field => field.match?.name === name), name + ' 沿用了撤回的证据 ' + id);
+    assert.equal(revised.overall, null);
+    verifyEvidence(changed);
+  }
+  return Object.keys(core).length;
+}
+
 verifyCatalog();
+const { scenes, reasons, grids, assumptions } = verifyInquirySections();
+console.log('独立情境校验通过，共 ' + scenes + ' 个情境、' + reasons + ' 条待核对的解释、' + grids + ' 组交叉对照和 ' + assumptions + ' 项事实假设。');
 verifyDomains();
-const withdrawn = schools.reduce((count, school) => count + verifySchool(school), 0);
+const bases = schools.flatMap(school => school.otherBasis ? [school, { ...school, ...school.otherBasis }] : [school]);
+const withdrawn = bases.reduce((count, school) => count + verifySchool(school), 0)
+  + fieldReferences.reduce((count, school) => count + verifyFieldReference(school), 0);
 const checked = topics.reduce((count, topic) => count + verifyPairs(topic), 0);
-console.log('Survey validation: ' + schools.length + ' schools, ' + withdrawn + ' withdrawals and ' + checked + ' two-answer prediction checks.');
+console.log('Survey validation: ' + (schools.length + fieldReferences.length) + ' references, ' + withdrawn + ' withdrawals and ' + checked + ' two-answer prediction checks.');

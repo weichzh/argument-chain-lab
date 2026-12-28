@@ -1,8 +1,10 @@
 import { byTopic, cases } from '../../../src/lib/surveyBank.js';
 
 export function predictionFromAnswers(target, answers) {
-  if (answers[target.id] || target.index < 2) return null;
-  const observed = byTopic.get(target.topic).cases.filter(item => answers[item.id]);
+  if (target.detail || answers[target.id] || target.index < 2) return null;
+  const rows = byTopic.get(target.topic).cases.filter(item => answers[item.id]);
+  const observed = rows.filter(item => !item.detail);
+  if (observed.some(item => answers[item.id].choice === 'unsure')) return null;
   const comparable = observed.filter(item => item.context === target.context);
   if (comparable.length < 2) return null;
   const anchor = comparable.find(item => answers[item.id].choice === 'yes');

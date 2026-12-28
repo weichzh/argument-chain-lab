@@ -1,51 +1,37 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { BookOpen, ChevronDown, Download, Ellipsis, FileText, ListChecks, MessagesSquare, RefreshCcw, X } from 'lucide-react';
+import { Search, Download, Ellipsis, FileText, ListChecks, MessagesSquare, RefreshCcw, X } from 'lucide-react';
 import { download } from '../lib/reportDownload.js';
 import { surveyText } from '../lib/surveyReport.js';
 
-export function DomainFilter({ fields, selected, choose }) {
-  const available = fields.filter(field => field.covered);
-  if (available.length < 2) return null;
-  return <label className="report-filter">
-    <select aria-label="筛选领域" value={selected} onChange={event => choose(event.target.value)}>
-      <option value="">全部领域</option>
-      {available.map(field => <option value={field.id} key={field.id}>{field.title}</option>)}
-    </select>
-    <ChevronDown size={14} aria-hidden="true" />
-  </label>;
-}
-
-export function ReportSheet({ name, title, active, onDismiss, filter, scope, children }) {
+export function ReportSheet({ title, onDismiss, children }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
-    if (!active) return;
     ref.current.showModal();
     ref.current.querySelector('h2').focus({ preventScroll: true });
     ref.current.querySelector('.report-sheet-body').scrollTop = 0;
-  }, [active]);
-  return <dialog ref={ref} className={'report-sheet ' + name} id={name} aria-labelledby={name + '-title'}
+  }, []);
+  return <dialog ref={ref} className="report-sheet survey-checks" id="survey-checks" aria-labelledby="survey-checks-title"
     onClose={onDismiss} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
     <div className="report-sheet-content">
       <header>
-        <h2 id={name + '-title'} tabIndex={-1}>{title}</h2>
-        {filter}
+        <h2 id="survey-checks-title" tabIndex={-1}>{title}</h2>
         <button type="button" aria-label={'关闭' + title} onClick={() => ref.current.close()}><X size={21} /></button>
       </header>
-      <div className="report-sheet-body" key={scope}>{children}</div>
+      <div className="report-sheet-body">{children}</div>
     </div>
   </dialog>;
 }
 
-export function ReportFooter({ survey, count, open, checkTitle, restart, onSkill, onMethod }) {
+export function ReportFooter({ survey, count, reader, check, checkTitle, restart, onSkill, onMethod }) {
   const save = <button type="button" onClick={() => download('political-choices.txt', surveyText(survey))}>
     <Download size={16} />下载报告
   </button>;
   return <footer className="report-footer">
     <span>已答 {count} 题</span>
-    <button type="button" aria-haspopup="dialog" aria-controls="report-evidence" onClick={() => open({ name: 'report-evidence' })}>
-      <BookOpen size={16} aria-hidden="true" />依据与原答
+    <button type="button" id="report-directory" onClick={event => reader.start({ kind: 'index' }, event.currentTarget)}>
+      <Search size={16} aria-hidden="true" />依据与原答
     </button>
-    {checkTitle && <button type="button" aria-haspopup="dialog" aria-controls="survey-checks" onClick={() => open({ name: 'survey-checks' })}>
+    {checkTitle && <button type="button" aria-haspopup="dialog" onClick={check}>
       <ListChecks size={17} aria-hidden="true" />{checkTitle}
     </button>}
     {restart ? <>

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp, ChevronDown } from 'lucide-react';
-import { Comparison, Conflict, Contrast, Judgment, Practice, Premises, Questions, Revision, Tools } from './MethodChapters.jsx';
+import { Comparison, Conflict, Contrast, Judgment, Practice, Premises, Questions, References, Revision, Tools } from './MethodChapters.jsx';
 
 const chapters = [
   ['judgment', '立场的范围', '先把判断放回原来的情境', Judgment],
@@ -9,6 +9,7 @@ const chapters = [
   ['conflict', '冲突与例外', '把决定权和结果分开', Conflict],
   ['comparison', '价值的可比性', '必须作决定，也可以保留两种理由', Comparison],
   ['revision', '反例与修订', '让访谈者的推测也接受检验', Revision],
+  ['references', '流派与制度', '一个名称能概括哪些判断', References],
   ['practice', '访谈步骤', '自己做一次访谈', Practice],
   ['tools', '网页与 Skill', '同一方法的两种用法', Tools],
   ['questions', '常见问题', '常见问题', Questions],

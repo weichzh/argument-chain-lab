@@ -55,7 +55,7 @@ function AnswerPreview({ survey, page, selected, select, submit }) {
       <button type="button" aria-label="查看下一题" disabled={at === page.rows.length - 1} onClick={() => select(page.rows[at + 1].number)}><ChevronRight size={19}/></button>
     </div>
     {['skip', 'own'].includes(prompt.previous.choice) && <p className="previous-answer">上次选择了{prompt.previous.choice === 'own' ? '自己说' : '先到这里'}</p>}
-    <SurveyQuestion key={prompt.id} survey={editing} prompt={prompt} inSheet
+    <SurveyQuestion key={prompt.id} survey={editing} prompt={prompt} inSheet rememberDraft
       send={event => submit({ ...event, type: 'revise', target: selected.target })} />
   </div>;
 }

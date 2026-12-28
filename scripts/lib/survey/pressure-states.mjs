@@ -8,6 +8,7 @@ import { decodeReport, encodeReport, publicReport } from '../../../src/lib/repor
 import { subjectKind, subjectTone } from '../../../src/lib/reportSubjects.js';
 import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey } from '../../../src/lib/surveyState.js';
 import { checkEdge, verifyChoices } from './pressure-transitions.mjs';
+import { inquiryKinds } from '../../../src/lib/surveyInquiries.js';
 
 const input = (id, choice, note) => ({ type: 'submit', id, choice, note: choice === 'own' ? '我的判断取决于当事人能否退出。' : note });
 
@@ -75,7 +76,7 @@ function checkConclusion(state, key) {
   }
   if (final.choice === 'reject' && final.kind === 'difference') assert(text.includes(final.options.reject), text);
   if (final.choice === 'reject' && final.kind === 'shared') assert.doesNotMatch(text, /我不认同|我反对/);
-  if (round.start === 'difference' && group.trail.every(row => ['difference', 'shared'].includes(row.kind))
+  if (['difference', 'parallel'].includes(round.start) && group.trail.every(row => [round.start, 'shared'].includes(row.kind))
     && !['revise', 'consent'].includes(group.trail[0].choice)) {
     for (const ref of round.refs) assert(text.includes(byCase.get(ref).short), text);
   }
@@ -148,7 +149,14 @@ export function verifyPressure(entries) {
       try {
         const event = input(prompt.id, choice, '');
         const after = reduceSurvey(state, event);
-        const withNote = reduceSurvey(annotated, input(prompt.id, choice, choice === 'skip' ? '' : '第' + trail.length + '步的个人说明'));
+        const supplied = reduceSurvey(annotated, input(prompt.id, choice, choice === 'skip' ? '' : '第' + trail.length + '步的个人说明'));
+        if (choice === 'relevant') {
+          assert.equal(supplied.phase, 'result');
+          assert.equal(currentPrompt(supplied), null);
+          checkConclusion(supplied, key);
+          if (first) assert.deepEqual(restoreSurvey(supplied), supplied);
+        }
+        const withNote = choice === 'relevant' ? reduceSurvey(annotated, event) : supplied;
         assert.equal(withNote.phase, after.phase);
         assert.notEqual(after, state);
         assert.equal(after.rounds[key].trail.length, trail.length + 1);
@@ -181,7 +189,7 @@ export function verifyPressure(entries) {
       throw Error('追问入口 ' + id + ' ' + JSON.stringify(state.answers), { cause: error });
     }
   }
-  assert.deepEqual([...used].sort(), Object.keys(kindNames).filter(kind => kind !== 'opening').sort());
+  assert.deepEqual([...used].sort(), Object.keys(kindNames).filter(kind => kind !== 'opening' && !Object.hasOwn(inquiryKinds, kind)).sort());
   assert.equal(facts.size, [...byTopic.values()].reduce((sum, topic) => sum + Object.keys(topic.missing).length, 0));
   return { ...totals, facts: facts.size, kinds: used.size, decisionPoints: coverage.size };
 }

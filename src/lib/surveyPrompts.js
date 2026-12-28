@@ -1,5 +1,10 @@
 import { probes } from './surveyProbes.js';
 import { consentTopics } from '../data/survey/routing.js';
+import { previousPrompts } from '../data/survey/previousPrompts.js';
+import { isLegacySurvey, usesInquiries } from './surveyBank.js';
+import { inquiryPrompt } from './inquiryPrompts.js';
+import { startInquiry } from './surveyInquiries.js';
+import { comparesAnswers } from './surveyRelations.js';
 import { byCase, byTopic, currentSubjectRows, decided, evidence, linkedCase, pressureBasis, responses, sideFor } from './surveyEvidence.js';
 
 const prompt = (kind, question, options, scene = '') => ({ kind, question, scene, options });
@@ -19,9 +24,15 @@ export function startRound(survey, topic, challenge) {
   return { topic: topic.id, ...basis, trail: [] };
 }
 
+export function roundForKey(survey, key) {
+  const [id, kind] = key.split('/');
+  const topic = byTopic.get(id);
+  return kind === 'inquiry' ? startInquiry(survey, topic) : startRound(survey, topic, kind === 'critique');
+}
+
 function critique(round, survey, topic) {
   const answers = Object.fromEntries(round.refs.map(id => [id, survey.answers[id]]));
-  const { direction } = evidence({ answers }, topic, false);
+  const { direction } = evidence({ answers, version: survey.version }, topic, false);
   const single = round.refs.length === 1;
   const scene = direction ? `测试将这些回答概括为「${direction}」。`
     : `测试将${single ? '这个回答' : '这些回答'}归入「${topic.title}」。`;
@@ -48,7 +59,24 @@ function firstPrompt(round, survey, topic, item, source) {
   if (kind === 'critique') return critique(round, survey, topic);
   if (Object.hasOwn(probes, kind)) {
     const probe = probes[kind];
-    return prompt(kind, probe.question, { ...responses, ...reject }, probe.scene);
+    const { scene, question } = usesInquiries(survey.version) ? probe : probe.previous || probe;
+    return prompt(kind, question, { ...responses, ...reject }, scene);
+  }
+  if (kind === 'parallel' || (kind === 'difference' && !isLegacySurvey(survey.version))) {
+    const neither = round.refs.every(id => survey.answers[id].choice === 'no');
+    const declined = usesInquiries(survey.version) && neither;
+    const consent = consentTopics.has(topic.id) && neither;
+    return prompt(kind, declined ? '这两项你都不支持，理由有什么关系？' : '你怎么看这两项判断的关系？', {
+      independent: declined ? '各有各的理由，不必归为一条' : '两项可以同时成立，无须统一解释',
+      relevant: '我会根据具体条件分别判断',
+      explore: '我想看看能否用同一条原则解释',
+      exception: '我愿意保留这里的例外',
+      incomparable: '这两种考虑对我来说无法比较',
+      revise: '重新考虑后，我改变了原来的看法',
+      reject: '我不同意这样比较',
+      ...(consent && { consent: '我认为应由当事人自己决定' }),
+      ...open,
+    });
   }
   if (kind === 'difference' || kind === 'unclear') {
     const next = kind === 'difference' ? difference() : uncertaintyPrompt();
@@ -134,6 +162,12 @@ function boundary(context) {
   });
 }
 
+function comparisonConditions(topic, refs, version) {
+  if (!topic.caseCriteria || isLegacySurvey(version)) return boundary(topic);
+  const extra = topic.caseCriteria.filter(rule => refs.some(id => rule.anyOf.includes(id)));
+  return boundary({ criteria: [...topic.criteria, ...extra.map(rule => rule.text)] });
+}
+
 function missingCondition(topic, item, source, previous, context) {
   if (previous?.kind !== 'cost' || !decided(source)) return boundary(context);
   const stress = topic.stress[sideFor(item, source)];
@@ -162,15 +196,27 @@ const waterUse = {
   common: '各村可以自行协商用水，但要先保证上下游居民都有足够的饮用水。',
 };
 
+function promptTopic(version, id) {
+  const topic = byTopic.get(id);
+  const previous = isLegacySurvey(version) && previousPrompts[id];
+  if (!previous) return topic;
+  if (!previous.cost) return { ...topic, ...previous };
+  return { ...topic, stress: { ...topic.stress, a: { ...topic.stress.a, ...previous } } };
+}
+
+export function statedCondition(version, row) {
+  return !isLegacySurvey(version) && comparesAnswers(row.kind) && row.choice === 'relevant' && Boolean(row.note);
+}
+
 function nextPrompt(round, survey) {
   const { trail, refs } = round;
-  const topic = byTopic.get(round.topic);
+  const topic = promptTopic(survey.version, round.topic);
   const item = byCase.get(refs[0]);
   const source = survey.answers[item.id];
   const last = trail.at(-1);
   if (!last) return firstPrompt(round, survey, topic, item, source);
   const { kind, choice } = last;
-  if (choice === 'skip' || choice === 'own') return null;
+  if (choice === 'skip' || choice === 'own' || statedCondition(survey.version, last)) return null;
   const link = linkedCase(round);
   const probe = probes[round.start];
   const context = trail.some(row => row.kind === 'cooperation') ? waterUse : link || probe || topic;
@@ -213,7 +259,7 @@ function nextPrompt(round, survey) {
   }
   if (choice === 'explore') return shared(context, trail.some(row => row.kind === 'shared'));
   if (choice === 'neither') return { ...boundary(context), question: '你考虑的是哪一点？也可以写下自己的理由。' };
-  if (choice === 'relevant') return boundary(context);
+  if (choice === 'relevant') return comparisonConditions(context, refs, survey.version);
   if (choice === 'plural') return kind === 'authority' ? authorityComparison() : comparison(false);
   if (choice === 'facts') {
     if (context === waterUse) return boundary(waterUse);
@@ -230,7 +276,7 @@ function nextPrompt(round, survey) {
   if (kind === 'reason' && ['outcome', 'principle', 'both'].includes(choice)) {
     const stress = topic.stress[sideFor(item, source)];
     if (choice === 'outcome') return changedCase('effect', stress.change, topic.action);
-    return changedCase('cost', stress.cost, topic.action);
+    return { ...changedCase('cost', stress.cost, topic.action), condition: stress.costCondition };
   }
   if (['conflict', 'swap'].includes(kind) && ['a', 'b'].includes(choice)) {
     if (link.swap && kind === 'conflict') return tradeoff(link, true);
@@ -254,7 +300,7 @@ function nextPrompt(round, survey) {
 }
 
 export function promptAt(round, survey) {
-  const next = nextPrompt(round, survey);
+  const next = round.start === 'inquiry' ? inquiryPrompt(round, survey) : nextPrompt(round, survey);
   if (!next) return null;
   const last = round.trail.at(-1);
   if (last?.note && next.kind === 'shared') {
@@ -270,7 +316,11 @@ export function promptAt(round, survey) {
     delete next.options.keep;
     next.options = { keep: '保留刚才写的理由，先到这里', ...next.options };
   }
-  return { ...next, topic: round.topic, id: `${round.topic}:${round.start}:${round.trail.length}:${next.kind}` };
+  const id = `${round.topic}:${round.start}:${round.trail.length}:${next.kind}`;
+  if (round.start !== 'inquiry') return { ...next, topic: round.topic, id };
+  const source = round.refs.map(ref => ref + '=' + survey.answers[ref].choice);
+  const path = [...source, ...round.trail.map(row => row.choice)].join('/');
+  return { ...next, topic: round.topic, id: id + ':' + path };
 }
 
 export function roundPrompt(round, survey) {

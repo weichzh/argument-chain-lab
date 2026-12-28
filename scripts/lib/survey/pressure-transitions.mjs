@@ -51,8 +51,9 @@ function expectedChoices(answers, round, kind) {
     const facts = Object.keys(topic.missing).map(key => [key, 'fact']);
     return { ...Object.fromEntries(facts), ...stops('different', 'open') };
   }
-  if (kind === 'difference') {
-    const options = trail.length ? stops('condition') : { relevant: 'boundary', incomparable: null, ...consent };
+  if (kind === 'parallel' || kind === 'difference') {
+    const authority = refs.every(id => answers[id].choice === 'no') ? consent : {};
+    const options = trail.length ? stops('condition') : { relevant: 'boundary', incomparable: null, independent: null, ...authority };
     return { ...options, explore: 'shared', ...stops('exception', 'revise', 'reject', 'open') };
   }
   if (kind === 'shared') {
@@ -72,7 +73,9 @@ function expectedChoices(answers, round, kind) {
   const link = start === 'conflict' && links.find(entry => entry.pair.every((id, i) => refs[i] === id));
   if (kind === 'boundary') {
     const count = trail.some(row => row.kind === 'cooperation') ? 2 : (link || probes[start] || topic).criteria.length;
-    const criteria = ['first', 'second', 'factor', 'additional'].slice(0, count);
+    const extra = trail.at(-1)?.choice === 'relevant' && topic.caseCriteria
+      ? topic.caseCriteria.filter(rule => rule.anyOf.some(id => refs.includes(id))).length : 0;
+    const criteria = ['first', 'second', 'factor', 'additional'].slice(0, count + extra);
     if (trail.at(-2)?.kind === 'cost') criteria.push('impact', 'avoid');
     return stops(...criteria, 'different', 'keep');
   }

@@ -1,6 +1,7 @@
 import { answerLabel, byCase, currentSubjectRows, decided } from './surveyEvidence.js';
-import { concreteCondition, consentFinding, jointChoice, quote, recordedChoice, sharedFinding, testedChoice } from './surveyFindings.js';
+import { concreteCondition, conditionFinding, consentFinding, jointChoice, quote, recordedChoice, sharedFinding, testedChoice } from './surveyFindings.js';
 import { probes } from './surveyProbes.js';
+import { comparesAnswers } from './surveyRelations.js';
 
 const comparisonSubject = round => round.refs.map(id => '「' + byCase.get(id).short + '」').join('和');
 
@@ -36,7 +37,7 @@ function conditionSummary(group, pending) {
   const previous = trail.at(-2);
   const condition = concreteCondition(last) ? '考虑的条件 · ' + last.options[last.choice]
     : ['keep', 'own'].includes(last.choice) ? null : last.options[last.choice];
-  const focus = pending || (round.start === 'difference'
+  const focus = pending || (comparesAnswers(round.start)
     ? comparisonSubject(round)
     : '对于「' + byCase.get(round.refs[0]).short + '」');
   const reason = previous.choice === 'facts' ? '还缺少会影响判断的事实'
@@ -66,7 +67,7 @@ function conclusion(group, pending, source) {
   if (last.kind === 'production') return [last.options[last.choice]];
   const joint = consentFinding(group) || jointChoice(round, trail);
   if (joint) return [joint];
-  if (round.start === 'difference' && trail.every(row => ['difference', 'shared'].includes(row.kind))) {
+  if (comparesAnswers(round.start) && trail.every(row => [round.start, 'shared'].includes(row.kind))) {
     const response = last.kind === 'shared' ? sharedFinding(last) : last.options[last.choice];
     const pair = comparisonSubject(round);
     return [response ? pair + '，' + response : pair];
@@ -95,11 +96,11 @@ export function selectedNote(trail) {
   return specific || current.findLast(row => row.note);
 }
 
-export function pressureSummary(group) {
+function originalSummary(group) {
   const { trail, status } = group;
   if (!trail.length) return null;
   if (status === 'revised') return '重新考虑后，改变了原来的看法';
-  if (status === 'disputed' && !trail.some(row => row.kind === 'difference' && row.choice === 'reject')) return '对这项概括有异议';
+  if (status === 'disputed' && !trail.some(row => comparesAnswers(row.kind) && row.choice === 'reject')) return '对这项概括有异议';
   const source = selectedNote(trail);
   const parts = conclusion(group, undecidedCase(group), source);
   if (source && !parts.includes(quote(source.note))) {
@@ -109,4 +110,32 @@ export function pressureSummary(group) {
   }
   const stopped = group.round.trail.at(-1)?.choice === 'skip';
   return parts.filter(Boolean).join('\n') + (stopped ? '（已停止追问）' : '');
+}
+
+function inquirySummary({ checks, principle }) {
+  const last = checks?.at(-1);
+  if (!last || last.choice === 'skip') return null;
+  if (last.choice === 'own') return ['assumption', 'given'].includes(last.kind) ? null : quote(last.note);
+  const note = last.note ? '\n' + quote(last.note) : '';
+  if (principle) return '新情境中确认的依据 · ' + principle + note;
+  if (last.choice === 'limited') return '仅适用于这几件事 · ' + last.scene + note;
+  if (last.choice === 'reject' && last.kind !== 'given') return '对新情境的前提有异议' + note;
+  if (['hesitation', 'unresolved', 'interpret'].includes(last.kind)) return last.options[last.choice] + note;
+  return null;
+}
+
+function summaryLines(group) {
+  return [conditionFinding(group), inquirySummary(group), originalSummary(group)].filter(Boolean);
+}
+
+export function pressureSummary(group) {
+  return summaryLines(group).join('\n') || null;
+}
+
+export function additionalSummary(group, displayed) {
+  const lines = summaryLines(group).filter(line => !displayed.has(line));
+  if (!group.principle || !displayed.has(group.principle)) return lines.join('\n');
+  const confirmed = inquirySummary(group);
+  const note = group.checks.at(-1).note;
+  return lines.map(line => line === confirmed ? note && quote(note) : line).filter(Boolean).join('\n');
 }

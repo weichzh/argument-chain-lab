@@ -60,12 +60,20 @@ TESTED = {
 
 
 PROBES = {"mandate", "minimum", "ownership", "custom", "defence", "resistance"}
-SURVEY_DECISIONS = {"opening", "conflict", "swap", "effect", "role", "cost", "fact", "cooperation"} | PROBES
+SCENARIOS = {"scenario", "contrast", "cross", "control"}
+INQUIRY_DECISIONS = SCENARIOS | {"given"}
+SURVEY_DECISIONS = {"opening", "conflict", "swap", "effect", "role", "cost", "fact", "cooperation"} | PROBES | INQUIRY_DECISIONS
 SURVEY_OPTIONS = {
+    "assumption": {"assumeA", "assumeB", "neutral", "forgotten", "other"},
+    "interpret": {"applies", "limited", "mismatch", "separate", "independent", "incomparable", "open"},
+    "unresolved": {"independent", "separate", "exception", "incomparable", "open"},
+    "hesitation": {"facts", "equal", "incomparable", "open"},
+    "parallel": {"relevant", "independent", "explore", "open", "consent", "incomparable", "reject", "exception", "revise"},
     "reason": OPTIONS["reason"] | {"open", "alternative", "technical"},
     "missing": {"delay", "authentic", "defence", "shortage", "quota", "arrival", "different", "open"},
     "expression": {"qualify", "facts", "explore", "reject", "keep"},
     "difference": {
+        "independent",
         "condition",
         "consent",
         "relevant",
@@ -90,6 +98,8 @@ SURVEY_OPTIONS = {
 }
 SURVEY_CLOSURES = {
     **CLOSURES,
+    "separate": "independent",
+    "limited": "decline",
     "keep": "decline",
     "independent": "independent",
     "specific": "decline",
@@ -97,6 +107,15 @@ SURVEY_CLOSURES = {
 }
 SURVEY_TESTED = {
     **TESTED,
+    "contrast": "contrast",
+    "cross": "alternative",
+    "control": "effect",
+    "assumption": "missing_fact",
+    "given": "evidence",
+    "interpret": "common",
+    "unresolved": "comparison",
+    "hesitation": "uncertainty",
+    "parallel": "scope",
     "role": "role",
     "swap": "role",
     "effect": "effect",
@@ -247,7 +266,7 @@ def continue_with(trail, original):
 
 def survey_follow(row):
     kind, choice = row["kind"], row["choice"]
-    if kind in {"conflict", "difference", "unclear"} and choice == "consent":
+    if kind in {"conflict", "difference", "parallel", "unclear"} and choice == "consent":
         return {"association"}
     if kind == "association" and choice == "voluntary":
         return {"cooperation"}
@@ -284,6 +303,10 @@ def survey_move(openings, trail):
         return None
     if choice == "reject":
         return "clarify"
+    if choice == "mismatch":
+        return "own_reason"
+    if choice == "applies":
+        return "limit"
     if choice == "consent":
         return "scope"
     if kind == "association" and choice == "voluntary":
@@ -297,7 +320,13 @@ def survey_move(openings, trail):
     if kind == "critique" or choice == "revise":
         return "interpretation"
     if choice == "unsure":
-        return "after_evidence" if kind == "fact" else "uncertainty"
+        return "after_evidence" if kind in {"fact", "given"} else "uncertainty"
+    if kind in SCENARIOS:
+        return "conditional" if kind == "scenario" else "common"
+    if kind == "assumption":
+        return "evidence" if choice in {"assumeA", "assumeB"} else "interpretation"
+    if kind == "given":
+        return "difference" if choice != original["choice"] else "conditional"
     if choice == "plural":
         return "comparison"
     if choice == "explore":
@@ -335,6 +364,62 @@ def survey_move(openings, trail):
     return "limit"
 
 
+def inquiry_follow(prior):
+    last = prior[-1]
+    kind, choice = last["kind"], last["choice"]
+    if choice == "skip" or (choice in {"own", "reject"} and kind not in {"assumption", "given"}):
+        return set()
+    if choice == "unsure" and kind != "given":
+        return {"hesitation"}
+    if kind == "scenario":
+        return {"contrast"}
+    if kind == "assumption" and choice in {"assumeA", "assumeB"}:
+        return {"given"}
+    if kind not in {"contrast", "cross", "control", "assumption", "given"}:
+        return set()
+    decisions = [row["choice"] for row in prior if row["kind"] in SCENARIOS]
+    mixed = decisions[0] != decisions[1]
+    if kind == "cross" and mixed:
+        return {"control"}
+    if kind == "control" and not mixed:
+        return set()
+    multiple = len(decisions) == 4 and decisions[2] == decisions[3]
+    allowed = {"unresolved" if multiple else "interpret"}
+    if kind in SCENARIOS:
+        allowed.add("assumption")
+    if kind == "contrast":
+        allowed.add("cross")
+    return allowed
+
+
+def validate_inquiry(openings, trail):
+    check(
+        len(openings) >= 2 and all(row["choice"] in {"yes", "no"} for row in openings)
+        and any(row["choice"] == "yes" for row in openings),
+        "情境判断需要至少两项明确的原答，并且至少有一项获得支持。",
+    )
+    seen = {row["situation"] for row in openings}
+    for index, row in enumerate(trail):
+        if index:
+            check(row["kind"] in inquiry_follow(trail[:index]), "情境判断次序无效。")
+        if row["kind"] == "assumption":
+            check(row["situation"] == openings[0]["situation"], "缺少核对假设的原题。")
+        if row["kind"] == "given":
+            prefix = openings[0]["situation"] + "这次假定"
+            situation = row["situation"]
+            check(situation.startswith(prefix) and situation.endswith("。"), "补充条件与原题不符。")
+            alternative = situation[len(prefix):-1]
+            check(alternative.strip() and alternative != trail[index - 1]["label"], "补充条件必须有别于当时的假设。")
+        if row["kind"] in SCENARIOS:
+            check(row["situation"] not in seen, "情境判断重复了已有题设。")
+            seen.add(row["situation"])
+        if row["kind"] in INQUIRY_DECISIONS | {"interpret"}:
+            text(row["situation"], 600)
+        if row["choice"] in {"yes", "no", "unsure", "applies"}:
+            labels = {"yes": "支持", "no": "不支持", "unsure": "我拿不准", "applies": "能，我也会用它判断类似的事"}
+            check(row["label"] == labels[row["choice"]], "情境选择与文字不符。")
+
+
 def from_survey(session, data):
     fields(data, {"schema", "version", "topic", "answers", "subject"})
     topic = text(data.get("topic"), 48)
@@ -346,7 +431,8 @@ def from_survey(session, data):
         (i for i, row in enumerate(rows) if row["kind"] != "opening"), len(rows)
     )
     openings, trail = rows[:count], rows[count:]
-    check(count >= 1 and len(trail) <= 6, "初答或追问数量不符。")
+    inquiry = bool(trail and trail[0]["kind"] == "scenario")
+    check(count >= 1 and len(trail) <= (7 if inquiry else 6), "初答或追问数量不符。")
     check(len({r["situation"] for r in openings}) == count, "初答情境重复。")
     joint = trail and trail[0]["kind"] == "conflict"
     association = next((row for row in trail if row["kind"] == "association"), None)
@@ -367,7 +453,9 @@ def from_survey(session, data):
         and all(r["topic"] == topic and r["kind"] != "opening" for r in trail),
         "请一次只接续一组追问。",
     )
-    if trail:
+    if inquiry:
+        validate_inquiry(openings, trail)
+    elif trail:
         first = trail[0]["kind"]
         check(
             first in PROBES
@@ -377,6 +465,7 @@ def from_survey(session, data):
                 "conflict",
                 "expression",
                 "difference",
+                "parallel",
                 "reason",
                 "role",
                 "unclear",
@@ -386,7 +475,7 @@ def from_survey(session, data):
         )
         if first != "critique":
             check(
-                count == (2 if first in {"conflict", "difference"} | PROBES else 1),
+                count == (2 if first in {"conflict", "difference", "parallel"} | PROBES else 1),
                 "原答数量不符。",
             )
         for prior, current in pairwise(trail):
@@ -416,6 +505,8 @@ def from_survey(session, data):
         ),
         "next": survey_move(openings, trail),
     }
+    if inquiry and trail[-1]["choice"] == "applies":
+        web["confirmed"] = trail[-1]["situation"]
     if trail and trail[-1]["choice"] == "revise":
         web["revision"] = {"quote": selected(trail[-1]), "signal": "revise"}
     if trail and trail[-1]["choice"] in SURVEY_CLOSURES:

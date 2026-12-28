@@ -7,13 +7,18 @@ import currentOpenings from './fixtures/survey-openings-2.1.json' with { type: '
 import { byCase, byTopic, inferenceBlocked, planPressure, predict, progress } from '../src/lib/surveyEvidence.js';
 import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey } from '../src/lib/surveyState.js';
 import { profile, reportGroups, surveyExcerpt, surveyText } from '../src/lib/surveyReport.js';
+import { readingFindings } from '../src/lib/reportReading.js';
 import { pressureSummary } from '../src/lib/surveySummary.js';
 
 const { module: { default: SurveyReport } } = await runnerImport('./src/components/SurveyReport.jsx', { configFile: false });
-const referenceText = state => renderToStaticMarkup(createElement(SurveyReport, { survey: state }))
-  .split('<div class="tendencies">')[0]
-  .replaceAll(/<details>\s*(<summary>.*?<\/summary>).*?<\/details>/gs, '$1')
-  .replaceAll(/<[^>]+>/g, ' ').replaceAll(/\s+/g, ' ');
+const { module: { ReportReference } } = await runnerImport('./src/components/ReportReader.jsx', { configFile: false });
+function referenceText(survey) {
+  const position = profile(survey);
+  const { rows } = readingFindings(position);
+  const overview = renderToStaticMarkup(createElement(SurveyReport, { survey }));
+  const basis = renderToStaticMarkup(createElement(ReportReference, { position, rows }));
+  return (overview + basis).replaceAll(/<[^>]+>/g, ' ').replaceAll(/\s+/g, ' ');
+}
 function answer(state, choice, note = '') {
   const { id } = currentPrompt(state);
   const next = reduceSurvey(state, { type: 'submit', id, choice, note });
@@ -58,7 +63,8 @@ assert.equal(annotate.rounds.power.trail[0].note, '我支持法院撤销这次�
 const press = ask(surveys.limitedExecutive, 'press', 'relevant');
 for (const note of ['', '事实纠错和干预版面不同，关键在于是否干涉编辑独立。']) {
   const state = answer(press, 'second', note);
-  assert.equal(reportGroups(state, false).find(g => g.topic.id === 'press').status, 'varied');
+  assert.equal(state.rounds.press.start, 'parallel');
+  assert.equal(reportGroups(state, false).find(g => g.topic.id === 'press').status, 'conditional');
 }
 const withHistory = ask(ask(surveys.elected, 'press', 'relevant', 'second'), 'justice', 'plural', 'explore', 'guides');
 const changed = answer(reduceSurvey(withHistory, { type: 'edit', id: 'justice.6' }), 'yes');
@@ -98,8 +104,12 @@ assert.equal(profile(tax).headline, '古典自由主义');
 assert.match(referenceText(exempt), /即使为保障基本生活，也不支持这次加税/);
 assert.match(referenceText(tax), /为保障基本生活，支持向高收入家庭加税/);
 assert.deepEqual(surveys.desert, surveys.deterrence);
-assert.equal(profile(ask(surveys.desert, 'justice', 'principle', 'no', 'required')).headline, '报应主义');
-assert.equal(profile(ask(surveys.deterrence, 'justice', 'outcome', 'yes', 'condition')).headline, '刑罚威慑论');
+const punishment = profile(ask(surveys.desert, 'justice', 'principle', 'no', 'required'));
+const deterrence = profile(ask(surveys.deterrence, 'justice', 'outcome', 'yes', 'condition'));
+assert.equal(punishment.fields.find(field => field.id === 'rights').match.name, '报应主义');
+assert.equal(deterrence.fields.find(field => field.id === 'rights').match.name, '刑罚威慑论');
+assert.equal(punishment.overall.name, '自由民主主义');
+assert.equal(deterrence.overall.name, punishment.overall.name);
 assert.match(referenceText(ask(procedure, 'court', 'principle', 'no', 'required')), /司法|审判|程序.*上/);
 assert.match(referenceText(ask(procedure, 'court', 'principle', 'no', 'required')), /其他|其余/);
 for (const [key, topic, condition, content] of [
@@ -172,8 +182,10 @@ const acceptedWater = answer(waterRule, 'guides');
 assert.equal(acceptedWater.phase, 'result');
 assert.equal(acceptedWater.rounds.power.trail.length, 6);
 assert.deepEqual(restoreSurvey(acceptedWater), acceptedWater);
-assert(predict(communes, byCase.get('referendum.3')));
+assert.equal(predict(communes, byCase.get('referendum.3')), null);
 assert.equal(predict(shared, byCase.get('referendum.3')), null);
+assert(predict(communes, byCase.get('federal.3')));
+assert.equal(predict(shared, byCase.get('federal.3')), null);
 assert.match(referenceText(shared), /无政府共产主义.*按需要分配.*坚持.*下游/);
 assert.equal(surveyExcerpt(shared, 'power').subject, '自治组织的生产与分配');
 const privateMarkets = answer(reduceSurvey(shared, { type: 'editRound', key: 'power', index: 3 }), 'private');
@@ -219,14 +231,19 @@ while (peace.phase === 'opening') {
   const military = ['peace', 'conscription'].includes(item.topic);
   peace = answer(peace, supplied || (military ? item.side === 'a' ? 'yes' : 'no' : 'unsure'));
 }
-for (const topic of ['peace', 'conscription', 'disobedience', 'alliance', 'aid']) assert(peace.answers[topic + '.2'], topic);
+for (const topic of ['peace', 'conscription', 'disobedience', 'alliance', 'aid']) {
+  for (const item of byTopic.get(topic).openingCases.slice(0, 2)) assert(peace.answers[item.id], item.id);
+}
 assert(planPressure(peace).includes('peace'));
 assert.notEqual(profile(peace).headline, '和平主义');
 const defend = ask(peace, 'peace', 'yes', 'condition');
 assert.notEqual(profile(defend).headline, '和平主义');
 assert(inferenceBlocked(defend, byTopic.get('peace')));
 assert.notEqual(profile(ask(peace, 'peace', 'no', 'personal')).headline, '和平主义');
-assert.match(referenceText(ask(peace, 'peace', 'no', 'required')), /和平主义.*自愿服役.*村民正遭袭/);
+const confirmedPeace = ask(peace, 'peace', 'no', 'required');
+assert.match(referenceText(confirmedPeace), /和平主义.*反对强制服役.*村民正遭袭/);
+const voluntaryService = restoreSurvey({ ...confirmedPeace, answers: { ...confirmedPeace.answers, 'conscription.2': { choice: 'yes', note: '' } } });
+assert.match(referenceText(voluntaryService), /和平主义.*自愿服役.*村民正遭袭/);
 const { negotiation, neutralLoan, professionalAdvice, publicCeremony, criticism, compensation, noConscription, partialFreedom } = surveys;
 assert(planPressure(professionalAdvice).includes('referendum'));
 assert(planPressure(compensation).includes('climate'));
@@ -292,14 +309,15 @@ for (const state of [mutualArbitration, publicSafety]) {
 }
 for (const [state, disputed, comparable] of [
   [editorialFreedom, 'disobedience.8', 'disobedience.4'],
-  [incomeInsurance, 'asylum.8', 'asylum.5'],
-  [incomeInsurance, 'referendum.4', 'referendum.3'],
+  [incomeInsurance, 'asylum.8', 'housing.3'],
+  [incomeInsurance, 'referendum.4', 'court.3'],
   [pluralValues, 'integration.6', 'integration.7'],
   [pluralValues, 'workplace.3', 'workplace.8'],
 ]) {
   assert.equal(predict(state, byCase.get(disputed)), null);
   assert(predict(state, byCase.get(comparable)));
 }
+for (const id of ['asylum.5', 'referendum.3']) assert.equal(predict(incomeInsurance, byCase.get(id)), null);
 for (const choice of ['permission', 'personal', 'open', 'skip']) {
   assert.notEqual(profile(ask(workersCouncil, 'labour', 'yes', choice)).headline, '民主社会主义');
   assert.notEqual(profile(ask(cooperative, 'labour', 'yes', choice)).headline, '市场社会主义');
@@ -530,12 +548,15 @@ for (const state of Object.values(surveys)) {
   assert.deepEqual(restoreSurvey(start), start);
   for (const id of ids) checks.add(id);
   let checking = start;
-  const headline = profile(state).headline;
+  const { headline, overall, fields } = profile(state);
   while (checking.phase === 'verify') {
     const id = currentPrompt(checking).id;
     const revealed = answer(checking, 'unsure');
     assert.equal(revealed.phase, 'reveal');
-    assert.equal(profile(revealed).headline, headline, id);
+    const current = profile(revealed);
+    assert.equal(current.headline, headline, id);
+    if (current.overall) assert.equal(current.overall.name, overall?.name, id + ' 拿不准不能推出另一个跨领域参照');
+    assert.deepEqual(current.fields.map(row => row.match?.name), fields.map(row => row.match?.name), id);
     assert.equal(revealed.attempts.at(-1).answer.choice, 'unsure');
     checking = reduceSurvey(revealed, { type: 'next' });
     uncertainChecks++;

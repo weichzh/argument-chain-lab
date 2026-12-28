@@ -1,8 +1,9 @@
 import qrcode from 'qrcode-generator';
 import { dialogueContours, dialoguePaths } from './dialogueMark.js';
-import { validPublicReport } from './reportSnapshot.js';
+import { headlineParts, validPublicReport } from './reportSnapshot.js';
 
 const width = 1200;
+const height = 1500;
 const center = width / 2;
 const margin = 80;
 const sans = '"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei UI", sans-serif';
@@ -91,31 +92,44 @@ function qrCode(ctx, site, y) {
   }
 }
 
+function agreementBlock(ctx, text, available) {
+  let size = 56;
+  let rows;
+  let spacing;
+  do {
+    type(ctx, size, 500, ink, 'center');
+    spacing = Math.ceil(size * 1.5);
+    rows = lines(ctx, text, available - 80);
+    if (spacing * rows.length <= 316) break;
+    size -= 2;
+  } while (size >= 24);
+  const top = 932 - (rows.length - 1) * spacing / 2;
+  rows.forEach((line, index) => ctx.fillText(line, center, top + index * spacing, available));
+}
+
 function paint(ctx, card, site) {
   const available = width - 2 * margin;
   const withCode = Boolean(site) && site.length <= 320;
-  const footer = withCode ? 364 : 182;
-  const textSize = 54;
-  type(ctx, textSize, 500, ink, 'center');
-  const agreement = lines(ctx, card.agreement, available - 100);
-  const bodyHeight = agreement.length ? 932 + 88 * agreement.length : 870;
-  const height = bodyHeight + footer;
-  ctx.canvas.height = height;
+  const footer = 364;
+  const { title, name } = headlineParts(card.headline);
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, width, height);
 
-  shareMark(ctx, 258, 642);
-  type(ctx, Math.min(164, Math.floor(available / card.headline.length)), 900, blue, 'center');
-  ctx.fillText(card.headline, center, 552, available);
-  if (agreement.length) {
-    type(ctx, 40, 600, blue, 'center');
-    ctx.fillText('认同', center, 766);
-    rule(ctx, center - 254, center - 86, 766);
-    rule(ctx, center + 86, center + 254, 766);
-    type(ctx, textSize, 500, ink, 'center');
-    agreement.forEach((line, index) => ctx.fillText(line, center, 876 + index * 88, available));
+  shareMark(ctx, card.agreement ? 220 : 387, 600);
+  if (title) {
+    type(ctx, 42, 600, muted, 'center');
+    ctx.fillText(title, center, 432);
   }
-  rule(ctx, margin, width - margin, bodyHeight);
+  type(ctx, Math.min(164, Math.floor(available / Array.from(name).length)), 900, blue, 'center');
+  ctx.fillText(name, center, card.agreement ? title ? 572 : 534 : 772, available);
+  if (card.agreement) {
+    type(ctx, 40, 600, blue, 'center');
+    ctx.fillText('认同', center, 744);
+    rule(ctx, center - 254, center - 86, 744);
+    rule(ctx, center + 86, center + 254, 744);
+    agreementBlock(ctx, card.agreement, available);
+  }
+  rule(ctx, margin, width - margin, height - footer);
   const footerY = height - footer / 2;
   type(ctx, 42, 700, muted, withCode ? 'left' : 'center');
   ctx.fillText('政治立场测试', withCode ? margin : center, footerY);
@@ -124,9 +138,10 @@ function paint(ctx, card, site) {
 
 export async function reportPoster(card, site) {
   if (!validPublicReport(card)) throw Error('报告摘要不完整。');
-  await document.fonts.load('900 164px "Survey Title"', card.headline);
+  await document.fonts.load('900 164px "Survey Title"', headlineParts(card.headline).name);
   const canvas = document.createElement('canvas');
   canvas.width = width;
+  canvas.height = height;
   try {
     paint(canvas.getContext('2d'), card, site);
     const png = canvas.toDataURL('image/png');

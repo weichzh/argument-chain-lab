@@ -107,13 +107,21 @@
           }
         ]
       }
+    ],
+    "openingOrder": [
+      "trade.1",
+      "trade.3",
+      "trade.2",
+      "trade.4",
+      "trade.5",
+      "trade.6"
     ]
   },
   {
     "id": "borders",
     "title": "入境许可条件",
     "distinction": "你可能会区分哪些入境需求难以等待，以及接收地能否及时安排公共服务。",
-    "common": "确定入境条件时，应兼顾申请人的实际需要与接收地可提供的公共服务。",
+    "common": "招聘限制可以随当地用工情况调整，关键在于企业能否以通常的待遇在本地招到人。",
     "stress": {
       "a": {
         "effect": "允许已获录用者在限额外入境可以减少企业空岗",
@@ -135,8 +143,9 @@
     "role": "你的伴侣已经收到本国企业的正式录用通知，正在等待工作签证。",
     "fact": "已有录用通知的申请人大多会到同一座城市工作。",
     "criteria": [
-      "推迟入境会给申请人或接收方造成多大损失",
-      "接收地能否为新增入境人员安排必要服务"
+      "本地是否有足够的合适人选",
+      "企业是否以当地通常的待遇招聘",
+      "延迟入境会给申请人和接收地带来什么影响"
     ],
     "poles": [
       "放宽准入",
@@ -165,20 +174,33 @@
     },
     "contexts": [
       {
-        "title": "工作签证与招聘限制",
+        "title": "已获录用者的签证配额",
+        "legacyTitle": "工作签证与招聘限制",
         "cases": [
           {
             "id": "borders.1",
             "side": "b",
             "statement": "即使境外申请人已收到本国企业的正式录用通知，政府也应将其计入每年的工作签证限额。",
             "short": "将已获录用者计入工签限额"
-          },
+          }
+        ]
+      },
+      {
+        "title": "长期缺工时的配额豁免",
+        "legacyTitle": "工作签证与招聘限制",
+        "cases": [
           {
             "id": "borders.2",
             "side": "a",
             "statement": "企业按当地通常的工资水平招聘，半年仍招不够人时，政府应允许企业在工作签证限额之外雇用境外人员。",
             "short": "允许缺工企业超出签证限额招聘境外员工"
-          },
+          }
+        ]
+      },
+      {
+        "title": "本地求职者充足时的招聘义务",
+        "legacyTitle": "工作签证与招聘限制",
+        "cases": [
           {
             "id": "borders.4",
             "side": "b",
@@ -188,14 +210,21 @@
         ]
       },
       {
-        "title": "入境担保",
+        "title": "创业签证的担保",
+        "legacyTitle": "入境担保",
         "cases": [
           {
             "id": "borders.3",
             "side": "a",
             "statement": "境外创业者有可行的经营计划并能自筹开办资金时，政府应允许其在没有本国机构担保的情况下取得创业签证。",
             "short": "允许创业者无本国机构担保获签"
-          },
+          }
+        ]
+      },
+      {
+        "title": "留学签证的担保",
+        "legacyTitle": "入境担保",
+        "cases": [
           {
             "id": "borders.5",
             "side": "b",
@@ -285,7 +314,8 @@
     "roleCondition": "申请避难者是自己的亲属",
     "contexts": [
       {
-        "title": "临时避难与公共安置名额",
+        "title": "接待名额与紧急避难",
+        "legacyTitle": "临时避难与公共安置名额",
         "cases": [
           {
             "id": "asylum.1",
@@ -298,7 +328,13 @@
             "side": "b",
             "statement": "邻国居民申请临时避难时，即使有人能自找住处，政府仍应按公共安置名额分批发放入境许可。",
             "short": "按公共安置名额分批批准避难入境"
-          },
+          }
+        ]
+      },
+      {
+        "title": "社区可以提供临时住所",
+        "legacyTitle": "临时避难与公共安置名额",
+        "cases": [
           {
             "id": "asylum.5",
             "side": "a",
@@ -362,13 +398,21 @@
           }
         ]
       }
+    ],
+    "openingOrder": [
+      "asylum.1",
+      "asylum.6",
+      "asylum.3",
+      "asylum.4",
+      "asylum.5",
+      "asylum.2"
     ]
   },
   {
     "id": "citizenship",
     "title": "取得国籍的条件",
     "distinction": "你可能会分别考虑资格要求能核实什么，以及考核或等待会给申请人及家人带来什么困难。",
-    "common": "取得国籍的条件和审核程序应当明确，让申请人或家庭可以预先了解。",
+    "common": "国籍规则可以看申请人和当地的实际生活联系，而不同的申请人可以用不同方式说明这种联系。",
     "stress": {
       "a": {
         "effect": "出生时自动取得国籍能减少孩子没有国籍的时间",
@@ -399,8 +443,9 @@
       ]
     },
     "criteria": [
-      "暂未取得本国国籍会造成多大的实际困难",
-      "资格要求能核实哪些与取得国籍有关的条件"
+      "申请人在当地出生、生活了多久",
+      "本人在当地的生活与亲属的国籍各有多重要",
+      "申请程序给家庭带来的实际负担"
     ],
     "poles": [
       "开放入籍",
@@ -449,14 +494,21 @@
         ]
       },
       {
-        "title": "亲属关系与居住年限",
+        "title": "配偶关系与居住年限",
+        "legacyTitle": "亲属关系与居住年限",
         "cases": [
           {
             "id": "citizenship.4",
             "side": "b",
             "statement": "即使能证明与本国公民配偶共同生活，申请人也须满足与其他申请人相同的居住年限才能入籍。",
             "short": "对公民配偶保留同等入籍居住年限"
-          },
+          }
+        ]
+      },
+      {
+        "title": "祖辈国籍与居住年限",
+        "legacyTitle": "亲属关系与居住年限",
+        "cases": [
           {
             "id": "citizenship.5",
             "side": "b",
@@ -487,6 +539,14 @@
           }
         ]
       }
+    ],
+    "openingOrder": [
+      "citizenship.1",
+      "citizenship.3",
+      "citizenship.2",
+      "citizenship.4",
+      "citizenship.5",
+      "citizenship.6"
     ]
   },
   {
@@ -712,7 +772,27 @@
             "short": "他国拒绝外部调解时由该国主持对话"
           }
         ]
+      },
+      {
+        "title": "国内调查人员受阻",
+        "cases": [
+          {
+            "id": "intervention.9",
+            "side": "a",
+            "statement": "一国阻止本国记者调查村民失踪的原因。即使该国不同意，国际组织也应在境外听取逃离当地者的证词。",
+            "short": "在当事国反对时仍在境外听取证词",
+            "since": "2.3.0"
+          }
+        ]
       }
+    ],
+    "openingOrder": [
+      "intervention.1",
+      "intervention.9",
+      "intervention.3",
+      "intervention.4",
+      "intervention.5",
+      "intervention.6"
     ]
   },
   {
@@ -843,6 +923,14 @@
           }
         ]
       }
+    ],
+    "openingOrder": [
+      "alliance.1",
+      "alliance.5",
+      "alliance.3",
+      "alliance.4",
+      "alliance.2",
+      "alliance.6"
     ]
   },
   {
@@ -963,6 +1051,14 @@
           }
         ]
       }
+    ],
+    "openingOrder": [
+      "conscription.1",
+      "conscription.5",
+      "conscription.3",
+      "conscription.4",
+      "conscription.2",
+      "conscription.6"
     ]
   },
   {
@@ -1204,6 +1300,14 @@
           }
         ]
       }
+    ],
+    "openingOrder": [
+      "integration.1",
+      "integration.4",
+      "integration.3",
+      "integration.2",
+      "integration.5",
+      "integration.6"
     ]
   },
   {
@@ -1323,6 +1427,14 @@
           }
         ]
       }
+    ],
+    "openingOrder": [
+      "reparations.1",
+      "reparations.8",
+      "reparations.3",
+      "reparations.4",
+      "reparations.2",
+      "reparations.6"
     ]
   },
   {
@@ -1427,7 +1539,27 @@
             "short": "按库存耗尽时间向境内外调拨医疗物资"
           }
         ]
+      },
+      {
+        "title": "救援物资由多国合资采购",
+        "cases": [
+          {
+            "id": "solidarity.9",
+            "side": "a",
+            "statement": "多国共同出资购入的救援帐篷暂存在本国。调拨时应先送给最缺安置场所的地区，境内外按同一标准排序。",
+            "short": "合资救援物资按各地安置需要调拨",
+            "since": "2.3.0"
+          }
+        ]
       }
+    ],
+    "openingOrder": [
+      "solidarity.1",
+      "solidarity.9",
+      "solidarity.3",
+      "solidarity.4",
+      "solidarity.5",
+      "solidarity.6"
     ]
   }
 ]

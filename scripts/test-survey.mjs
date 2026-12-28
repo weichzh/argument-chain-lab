@@ -5,7 +5,7 @@ import { surveyAreas } from '../src/data/surveyAreas.js';
 import { schools } from '../src/data/surveySchools.js';
 import { links } from '../src/lib/surveyBank.js';
 import {
-  byCase, byTopic, cases, discrepancy, evidence, inferenceBlocked, linkedCase, linkOutcome, planPressure, predict, primaryTopics, progress, topics,
+  byCase, byTopic, cases, discrepancy, evidence, inferenceBlocked, linkedCase, linkOutcome, planPressure, predict, pressureKeys, primaryTopics, progress, topics,
 } from '../src/lib/surveyEvidence.js';
 import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey } from '../src/lib/surveyState.js';
 import { openingPlan } from '../src/lib/surveySchedule.js';
@@ -34,7 +34,7 @@ function finishOpening(select) {
     assert(plan.completed > previous && plan.completed < plan.total);
     previous = plan.completed;
     assert.equal(survey.answers[item.id], undefined);
-    assert(item.index < 6);
+    assert(!item.detail && byTopic.get(item.topic).openingCases.includes(item));
     assert.equal(prompt.question, '你支持吗？');
     assert.deepEqual(prompt.options, { yes: '支持', no: '不支持', unsure: '我拿不准' });
     survey = choose(survey, select(item));
@@ -158,7 +158,7 @@ for (const link of links) {
 for (const { name, core, probe, reason, prerequisite, confirmation } of schools) {
   const respond = item => item.id === prerequisite ? 'yes' : core[item.topic] ? support(item, core[item.topic]) : 'unsure';
   let state = finishOpening(respond);
-  for (const topic of Object.keys(core)) assert(state.answers[topic + '.2'], name + ' ' + topic);
+  for (const topic of Object.keys(core)) assert(byTopic.get(topic).openingCases.slice(0, 2).every(item => state.answers[item.id]), name + ' ' + topic);
   if (probe) {
     state = event(state, 'pressure', { topic: probes[probe[0]].topic });
     assert.equal(currentPrompt(state).kind, probe[0], name);
@@ -187,7 +187,7 @@ const empty = finishOpening(() => 'unsure');
 const mixed = finishOpening(() => 'yes');
 const refused = finishOpening(() => 'no');
 const opposite = finishOpening(conservative);
-const varied = finishOpening(item => item.index === 1 ? 'unsure' : liberal(item));
+const varied = finishOpening(item => byTopic.get(item.topic).openingCases[1] === item ? 'unsure' : liberal(item));
 const electives = [stable, opposite, mixed, route(surveyAreas.map(a => a.base)), route(surveyAreas.map(a => a.paired))];
 const visited = new Set(electives.flatMap(s => s.initialIds.map(id => byCase.get(id).topic)));
 assert.equal(visited.size, topics.length);
@@ -196,23 +196,33 @@ for (const sample of [...electives, empty, refused, varied]) {
   assert.equal(new Set(sample.initialIds).size, sample.initialIds.length);
   const first = sample.initialIds.slice(0, primaryTopics.length).map(id => byCase.get(id).topic);
   assert.deepEqual(new Set(first), new Set(primaryTopics.map(topic => topic.id)));
+  const pass = sample.initialIds.slice(0, topics.length);
+  assert.deepEqual(new Set(pass), new Set(topics.map(topic => topic.cases[0].id)));
+  for (const { openingCases } of topics) assert(openingCases.slice(0, 2).every(item => sample.initialIds.includes(item.id)));
 }
-assert.equal(stable.initialIds.length, 80);
-assert.equal(mixed.initialIds.length, 150);
-assert.equal(empty.initialIds.length, 52);
+assert.equal(stable.initialIds.length, topics.length * 2);
+assert.equal(mixed.initialIds.length, topics.length * 3);
+assert.equal(empty.initialIds.length, topics.length * 2);
 assert.deepEqual(progress(stable).inferred.map(item => item.id), inferableIds(stable.answers));
 for (const id of ['world.4', 'world.8', 'referendum.6', 'term.4']) assert.equal(predict(stable, byCase.get(id)), null);
-assert.equal(progress(stable).covered, 40);
-assert.equal(progress(empty).covered, 26);
+assert.equal(progress(stable).covered, topics.length);
+assert.equal(progress(empty).covered, topics.length);
 assert.equal(progress(empty).compared, 0);
 assert.equal(progress(empty).inferred.length, 0);
 for (const sample of [empty, refused, mixed]) assert.equal(profile(sample).match, null);
 assert(reportGroups(stable, true).filter(group => group.rows.length).every(group => group.status === 'aligned'));
-assert.equal(planPressure(stable).length, 4);
+assert.equal(planPressure(stable).length, 6);
+assert.equal(pressureKeys(stable).filter(key => key.endsWith('/inquiry')).length, 2);
 assert(planPressure(stable).some(id => !primaryTopics.includes(byTopic.get(id))));
-assert(planPressure(mixed).length > planPressure(stable).length);
+assert.equal(planPressure(mixed).length, 5);
+assert(pressureKeys(mixed).every(key => key.endsWith('/inquiry')));
 assert(!surveyText(stable).includes('社会民主主义'));
-assert.equal(profile(stable).headline, '社会民主主义');
+assert.equal(profile(stable).overall, null);
+assert.equal(profile(stable).match, null);
+assert.equal(profile(stable).fields.find(field => field.id === 'government').match.name, '联邦主义');
+const environment = profile(stable).fields.find(field => field.id === 'future');
+assert.equal(environment.match, null);
+assert.deepEqual(new Set(environment.references.map(item => item.name)), new Set(['生态主义', '风险预防原则', '污染者付费原则', '数字权利']));
 const continued = choose(event(stable, 'edit', { id: 'power.1' }), 'yes');
 assert(openingPlan(continued).next);
 assert.equal(continued.initialIds.length, stable.initialIds.length);
@@ -291,8 +301,8 @@ partial = event(partial, 'report');
 assert.equal(partial.phase, 'initial');
 assert.equal(event(partial, 'opening').phase, 'opening');
 const split = finishOpening(item => support(item, item.topic === 'power' ? 'b' : 'a'));
-assert.equal(reportGroups(split, true)[0].direction, '精英治理');
-assert.equal(reportGroups(split, true)[1].direction, '表达自由');
+assert.equal(reportGroups(split, true)[0].direction, '政府可不经选举留任');
+assert.equal(reportGroups(split, true)[1].direction, '保障公开表达');
 const power = event(split, 'pressure', { topic: 'power' });
 assert.equal(currentPrompt(power).kind, 'mandate');
 const constrained = choose(power, 'no');
@@ -373,7 +383,7 @@ assert.equal(surveyText(written).split('我只认同基本保障。').length, 2)
 assert(!surveyText(event(written, 'initial')).includes('我只认同基本保障。'));
 
 assert.equal(progress(mixed).inferred.length, 0);
-assert(reportGroups(mixed, true).filter(g => g.rows.length).every(group => group.status === 'varied'));
+assert(reportGroups(mixed, true).every(group => group.status === 'varied' || group.status === 'conditional'));
 const closed = choose(event(mixed, 'pressure', { topic: 'power' }), 'incomparable');
 assert.equal(closed.phase, 'result');
 assert.match(profile(closed).reflection.entries[0].text, /无法比较/);
