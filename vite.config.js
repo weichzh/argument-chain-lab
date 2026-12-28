@@ -2,10 +2,12 @@ import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { interviewPackage } from './scripts/interview-package.mjs';
 
 export default defineConfig({
   plugins: [
     react(),
+    interviewPackage(),
     {
       name: 'sites-static-output',
       apply: 'build',
@@ -14,11 +16,17 @@ export default defineConfig({
       },
       async closeBundle() {
         await mkdir(resolve('dist/server'), { recursive: true });
-        await copyFile(resolve('dist/client/server/index.js'), resolve('dist/server/index.js'));
+        await copyFile(resolve('public/server/index.js'), resolve('dist/server/index.js'));
       },
     },
   ],
   base: './',
-  // ponytail: pi-ai's isolated chunk is 80 kB gzip; split it only if loading metrics regress.
-  build: { outDir: 'dist/client', chunkSizeWarningLimit: 600 },
+  publicDir: 'public/site',
+  build: {
+    outDir: 'dist/client',
+    chunkSizeWarningLimit: 600,
+    rolldownOptions: {
+      output: { codeSplitting: { groups: [{ name: 'survey-bank', test: /src\/data\/survey(?:\/[^/]+)?\.json$/ }] } },
+    },
+  },
 });

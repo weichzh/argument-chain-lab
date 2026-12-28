@@ -1,0 +1,139 @@
+import qrcode from 'qrcode-generator';
+import { dialogueContours, dialoguePaths } from './dialogueMark.js';
+import { validPublicReport } from './reportSnapshot.js';
+
+const width = 1200;
+const center = width / 2;
+const margin = 80;
+const sans = '"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei UI", sans-serif';
+const serif = '"Survey Title", "Noto Serif CJK SC", "Songti SC", serif';
+const blue = '#173eca';
+const accent = '#ed623e';
+const paper = '#fbfaf6';
+const ink = '#18202d';
+const muted = '#525e70';
+
+function type(ctx, size, weight, color, align) {
+  ctx.font = weight + ' ' + size + 'px ' + (weight === 900 ? serif : sans);
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = align;
+}
+
+function lines(ctx, text, available) {
+  const rows = [];
+  const chars = Array.from(text);
+  while (chars.length) {
+    let cut = 1;
+    while (cut < chars.length && ctx.measureText(chars.slice(0, cut + 1).join('')).width <= available) cut++;
+    if (cut < chars.length) {
+      const pause = chars.slice(0, cut).findLastIndex(char => '，。；！？'.includes(char)) + 1;
+      if (pause > cut * 0.53) cut = pause;
+      else if (chars.length - cut < cut * 0.35) cut = Math.ceil(chars.length / 2);
+      if ('「（《'.includes(chars[cut - 1]) && cut > 1) cut--;
+      while (cut < chars.length && '，。、；：！？）」》'.includes(chars[cut])) cut++;
+    }
+    rows.push(chars.splice(0, cut).join(''));
+  }
+  return rows;
+}
+
+function rule(ctx, x1, x2, y) {
+  ctx.fillStyle = '#c5ccd4';
+  ctx.fillRect(x1, y, x2 - x1, 2);
+}
+
+function shareMark(ctx, y, size) {
+  const face = new Path2D(dialoguePaths[0]);
+  ctx.save();
+  ctx.translate(center, y);
+  ctx.scale(size / 220, size / 220);
+  for (const color of [blue, accent]) {
+    ctx.fillStyle = ctx.strokeStyle = color;
+    for (const matrix of dialogueContours) {
+      ctx.save();
+      ctx.transform(...matrix);
+      ctx.lineWidth = 0.8 / matrix[0];
+      ctx.stroke(face);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(-62, -45);
+    ctx.fill(face);
+    ctx.fillStyle = paper;
+    ctx.beginPath();
+    ctx.arc(37, 39, 3.4, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.restore();
+    ctx.rotate(Math.PI);
+  }
+  ctx.restore();
+}
+
+function qrCode(ctx, site, y) {
+  const qr = qrcode(0, 'M');
+  qr.addData(site);
+  qr.make();
+  const count = qr.getModuleCount();
+  const unit = Math.floor(328 / (count + 8));
+  const size = unit * (count + 8);
+  const left = width - 40 - size;
+  const top = y - Math.floor(size / 2);
+  type(ctx, 29, 500, muted, 'right');
+  ctx.fillText('扫码开始测试', left - 24, y);
+  ctx.fillStyle = 'white';
+  ctx.fillRect(left, top, size, size);
+  ctx.fillStyle = ink;
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (qr.isDark(row, col)) ctx.fillRect(left + (col + 4) * unit, top + (row + 4) * unit, unit, unit);
+    }
+  }
+}
+
+function paint(ctx, card, site) {
+  const available = width - 2 * margin;
+  const withCode = Boolean(site) && site.length <= 320;
+  const footer = withCode ? 364 : 182;
+  const textSize = 54;
+  type(ctx, textSize, 500, ink, 'center');
+  const agreement = lines(ctx, card.agreement, available - 100);
+  const bodyHeight = agreement.length ? 932 + 88 * agreement.length : 870;
+  const height = bodyHeight + footer;
+  ctx.canvas.height = height;
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, width, height);
+
+  shareMark(ctx, 258, 642);
+  type(ctx, Math.min(164, Math.floor(available / card.headline.length)), 900, blue, 'center');
+  ctx.fillText(card.headline, center, 552, available);
+  if (agreement.length) {
+    type(ctx, 40, 600, blue, 'center');
+    ctx.fillText('认同', center, 766);
+    rule(ctx, center - 254, center - 86, 766);
+    rule(ctx, center + 86, center + 254, 766);
+    type(ctx, textSize, 500, ink, 'center');
+    agreement.forEach((line, index) => ctx.fillText(line, center, 876 + index * 88, available));
+  }
+  rule(ctx, margin, width - margin, bodyHeight);
+  const footerY = height - footer / 2;
+  type(ctx, 42, 700, muted, withCode ? 'left' : 'center');
+  ctx.fillText('政治立场测试', withCode ? margin : center, footerY);
+  if (withCode) qrCode(ctx, site, footerY);
+}
+
+export async function reportPoster(card, site) {
+  if (!validPublicReport(card)) throw Error('报告摘要不完整。');
+  await document.fonts.load('900 164px "Survey Title"', card.headline);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  const ctx = canvas.getContext('2d');
+  paint(ctx, card, site);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => {
+      canvas.width = canvas.height = 0;
+      if (blob) resolve(blob);
+      else reject(Error('无法生成图片。'));
+    }, 'image/png');
+  });
+}

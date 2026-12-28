@@ -7,14 +7,17 @@ import { createUXFixture } from './fixtures/ux-session.js';
 const key = 'argument-chain-lab:progress:v10';
 const stored = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
-const start = async page => { await page.goto('/'); await click(page, '开始答题'); };
+const start = async page => {
+  await page.goto('/');
+  await click(page, '开始答题');
+};
 const choosePolicy = async (page, name) => {
   await click(page, '题目列表');
   await page.getByRole('button', { name: new RegExp(`^(继续|从这里开始|查看小结)：${name}$`) }).click();
 };
 const seed = async (page, state, view = 'questionnaire') => {
   await page.goto('/');
-  await page.getByRole('heading', { name: '论证链实验室', exact: true }).waitFor();
+  await page.getByRole('heading', { name: '政治立场测试', exact: true }).waitFor();
   await page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), {
     key, value: { ...state, storageVersion: 10, view },
   });
