@@ -1,6 +1,6 @@
 import React from 'react';
 import { dialoguePaths } from '../lib/dialogueMark.js';
-import { ArrowRight, Database, Download } from 'lucide-react';
+import { ArrowRight, Download, FolderOpen } from 'lucide-react';
 
 export function DialogueMark() {
   return <svg className="dialogue-mark" viewBox="0 0 124 90" aria-hidden="true">
@@ -12,9 +12,9 @@ export function DialogueMark() {
 
 export function SurveyHeader({ home, local, children }) {
   return <header className="survey-header">
-    <button type="button" className="survey-home" onClick={home} aria-label="回到首页"><DialogueMark /><span>首页</span></button>
+    <button type="button" className="survey-home" onClick={home} aria-label="回到首页" title="回到首页"><DialogueMark /></button>
     <nav aria-label="测试操作">{children}
-      {local && <button type="button" title="本地数据" aria-label="本地数据" className="survey-data" onClick={local}><Database size={17} aria-hidden="true"/></button>}
+      {local && <button type="button" title="本地数据" aria-label="本地数据" className="survey-data" onClick={local}><FolderOpen size={18} aria-hidden="true"/></button>}
     </nav>
   </header>;
 }

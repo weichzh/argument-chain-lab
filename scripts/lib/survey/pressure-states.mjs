@@ -5,6 +5,7 @@ import { pressureSummary } from '../../../src/lib/surveySummary.js';
 import { probeResponse, probes } from '../../../src/lib/surveyProbes.js';
 import { kindNames, profile, reportGroup, surveyExcerpt } from '../../../src/lib/surveyReport.js';
 import { decodeReport, encodeReport, publicReport } from '../../../src/lib/reportSnapshot.js';
+import { subjectKind, subjectTone } from '../../../src/lib/reportSubjects.js';
 import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey } from '../../../src/lib/surveyState.js';
 import { checkEdge, verifyChoices } from './pressure-transitions.mjs';
 
@@ -31,6 +32,10 @@ function checkConclusion(state, key) {
   const round = state.rounds[key];
   assert.equal(state.phase, 'result');
   const group = reportGroup(state, byTopic.get(round.topic), false);
+  if (['disputed', 'revised'].includes(group.status)) {
+    assert.equal(subjectKind(group), 'open');
+    assert.equal(subjectTone(group), 'open');
+  }
   const last = round.trail.at(-1);
   const { answers } = surveyExcerpt(state, key);
   const excerpt = answers.slice(round.refs.length).map(({ kind, choice, note }) => ({ kind, choice, note }));

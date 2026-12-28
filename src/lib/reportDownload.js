@@ -1,11 +1,14 @@
-export function saveBlob(filename, file) {
+function downloadUrl(filename, url) {
   const anchor = document.createElement('a');
-  anchor.href = URL.createObjectURL(file);
+  anchor.href = url;
   anchor.download = filename;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
+}
+
+export function savePoster(png) {
+  downloadUrl('political-report.png', png);
 }
 
 export function download(filename, data) {
@@ -13,5 +16,7 @@ export function download(filename, data) {
   const file = new Blob([json ? JSON.stringify(data, null, 2) + '\n' : data], {
     type: json ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8',
   });
-  saveBlob(filename, file);
+  const url = URL.createObjectURL(file);
+  downloadUrl(filename, url);
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
 }

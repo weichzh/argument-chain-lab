@@ -150,7 +150,7 @@ export function reservations(survey, { core, supports, reservations, school }, g
     findings.push({ text, label, evidence: roundProof(survey, group.round, group.trail) });
   };
   for (const group of core) {
-    add(group, testedChoice(group, true), group.round?.start === 'mandate' ? '保留' : '条件');
+    add(group, testedChoice(group, true), '条件');
     if (group.round?.start === 'defence' && decided(group.trail[0])) {
       add(group, probes.defence[group.trail[0].choice], '取舍');
     }

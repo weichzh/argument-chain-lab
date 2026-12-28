@@ -1,18 +1,31 @@
 import assert from 'node:assert/strict';
 import openings from './fixtures/survey-openings.json' with { type: 'json' };
 import current from './fixtures/survey-openings-2.1.json' with { type: 'json' };
-import { primaryTopics } from '../src/lib/surveyBank.js';
+import { topics } from '../src/lib/surveyBank.js';
 import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey } from '../src/lib/surveyState.js';
-import { profile } from '../src/lib/surveyReport.js';
+import { profile, surveyText } from '../src/lib/surveyReport.js';
 import { describeSubjects } from '../src/lib/reportSubjects.js';
 import {
-  decodeReport, encodeReport, publicReport, savedSummary, siteAddress, validPublicReport,
+  decodeReport, encodeReport, publicReport, savedSummary, shareChoices, siteAddress, validPublicReport,
 } from '../src/lib/reportSnapshot.js';
 import { legacyHash, legacyReport, recordedInitial, reportFixture, submitChoice } from './lib/survey/report-fixtures.mjs';
 
 const subjectsOf = survey => describeSubjects(profile(survey).groups);
 const reportSubjects = subjectsOf(newSurvey());
-assert.deepEqual(reportSubjects.map(row => row.id), primaryTopics.map(topic => topic.id));
+const sides = id => reportSubjects.find(row => row.id === id).tones;
+assert.deepEqual(sides('market'), ['left', 'right']);
+assert.deepEqual(sides('assembly'), ['liberty', 'authority']);
+assert.deepEqual(sides('property'), ['authority', 'liberty']);
+assert.deepEqual(sides('parental'), ['authority', 'liberty']);
+assert.deepEqual(sides('records'), ['liberty', 'authority']);
+assert.deepEqual(sides('transparency'), ['liberty', 'authority']);
+assert.deepEqual(sides('carbon'), ['right', 'left']);
+for (const id of ['executive', 'world', 'ecosystem']) assert.deepEqual(sides(id), ['authority', 'liberty']);
+for (const item of reportSubjects) {
+  assert.match(item.tones.join('/'), /^(left\/right|right\/left|liberty\/authority|authority\/liberty)$/, item.id);
+  assert.equal(item.tone, 'empty', item.id);
+}
+assert.deepEqual(reportSubjects.map(row => row.id).sort(), topics.map(topic => topic.id).sort());
 assert.equal(reportSubjects.length, new Set(reportSubjects.map(row => row.label)).size);
 const privateText = '我的个人补充“甲”\n含有空格、表情🧭、? & # 和 <b>标签</b>。';
 const note = privateText.repeat(18);
@@ -20,6 +33,13 @@ let count = 0;
 let longest = 0;
 function check(state) {
   const card = publicReport(state);
+  const choices = shareChoices(state);
+  assert.deepEqual(choices.main, card);
+  assert.equal(choices.fields.size, 6);
+  for (const [id, excerpt] of choices.fields) {
+    assert(!JSON.stringify(excerpt).includes('我的个人补充'), id);
+    assert.deepEqual(decodeReport(encodeReport(excerpt)), excerpt, id);
+  }
   const { headline, match, groups } = profile(state);
   assert.deepEqual(card, { headline, agreement: match?.agreement[0]?.text || '' });
   assert(!JSON.stringify(card).includes('我的个人补充'));
@@ -51,10 +71,45 @@ for (const choice of ['yes', 'no', 'unsure']) {
   const finished = check(reduceSurvey(state, { type: 'report' }));
   if (choice === 'unsure') {
     assert.deepEqual(finished, { headline: '还没有明确的流派', agreement: '' });
-    assert(subjectsOf(state).every(row => row.direction === '未定'));
+    assert(subjectsOf(state).every(row => row.direction === (row.kind === 'empty' ? '未答' : '未定')));
   }
 }
 const personal = reportFixture('own', note);
+const answers = reportFixture('no', note);
+const mixed = profile(answers);
+assert.equal(mixed.overall, null);
+assert.equal(mixed.fields.find(row => row.id === 'government').match.name, '开明专制');
+assert.equal(mixed.fields.find(row => row.id === 'international').match.name, '世界主义');
+assert.equal(mixed.fields.find(row => row.id === 'economy').summary, '市场竞争 · 集体议价');
+assert.equal(mixed.fields.find(row => row.id === 'government').summary, '精英治理 · 法院终决 · 开明专制');
+assert.match(surveyText(answers), /^立场\n\n暂未找到跨领域参照\n/);
+assert.match(surveyText(answers), /政治制度 · 精英治理 · 法院终决 · 开明专制/);
+assert.match(surveyText(answers), /条件\n政府若禁止公开批评/);
+assert.doesNotMatch(surveyText(answers), /分领域立场|四象限|暂未发现明确分歧/);
+const change = (state, id, choice) => submitChoice(reduceSurvey(state, { type: 'edit', id }), choice, '');
+const partial = change(answers, 'market.2', 'unsure');
+const reversed = change(change(partial, 'market.1', 'yes'), 'market.2', 'no');
+const market = state => subjectsOf(state).find(row => row.id === 'market').tone;
+assert.deepEqual([answers, partial, reversed].map(market), ['right', 'open', 'left']);
+assert.equal(market(restoreSurvey(JSON.parse(JSON.stringify(reversed)))), 'left');
+const hearing = reduceSurvey(recordedInitial(current.hearingResident, '2.1.0'), { type: 'report' });
+const splitRecords = change(hearing, 'records.1', 'yes');
+const removal = change(splitRecords, 'records.2', 'no');
+const recordReading = state => {
+  const record = subjectsOf(state).find(item => item.id === 'records');
+  return [record.direction, record.tone];
+};
+assert.deepEqual([hearing, splitRecords, removal].map(recordReading), [
+  ['知情权', 'authority'], ['分情形', 'open'], ['删除权', 'liberty'],
+]);
+const broadSurvey = reduceSurvey(recordedInitial(current.workersCouncil, '2.1.0'), { type: 'report' });
+const broad = profile(broadSurvey);
+assert.match(surveyText(broadSurvey), /^立场\n\n跨领域参照 · 社会民主主义\n/);
+assert.doesNotMatch(surveyText(broadSurvey), /暂未找到跨领域参照/);
+assert.equal(broad.overall.name, '社会民主主义');
+assert.deepEqual(broad.coverage, ['政治制度', '经济制度', '社会生活']);
+assert.equal(profile(recordedInitial(current.libertyAndAid, '2.1.0')).overall, null);
+assert.deepEqual(shareChoices(personal), shareChoices(reportFixture('own', '另一段完全不同的个人原话')));
 assert.equal(profile(personal).reflection.label, '原话');
 const withheld = check(personal);
 assert.deepEqual(withheld, check(reportFixture('own', '另一段完全不同的个人原话')));

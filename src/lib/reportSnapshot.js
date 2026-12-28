@@ -1,4 +1,5 @@
 import { profile } from './surveyReport.js';
+import { endorsement } from './surveyFindings.js';
 
 const withheld = '\uFFFC';
 const withoutNote = row => ({ choice: row.choice, note: row.note ? withheld : '' });
@@ -12,9 +13,26 @@ function publicProfile(survey) {
   return profile({ version: survey.version, initialIds: survey.initialIds, answers, rounds, attempts: [] });
 }
 
-export function publicReport(survey) {
-  const { headline, match } = publicProfile(survey);
+function summary({ headline, match }) {
   return { headline, agreement: match?.agreement[0]?.text || '' };
+}
+
+export function publicReport(survey) {
+  return summary(publicProfile(survey));
+}
+
+function fieldSummary(field, groups) {
+  if (field.match) return summary({ headline: field.match.name, match: field.match });
+  const [signal] = field.signals;
+  if (!signal) return { headline: '还没有明确的流派', agreement: '' };
+  const group = groups.find(row => row.topic.id === signal.id);
+  return { headline: signal.direction, agreement: '支持「' + endorsement(group).item.short + '」' };
+}
+
+export function shareChoices(survey) {
+  const position = publicProfile(survey);
+  const fields = new Map(position.fields.map(field => [field.id, fieldSummary(field, position.groups)]));
+  return { main: summary(position), fields };
 }
 
 const limits = { headline: 24, agreement: 120 };

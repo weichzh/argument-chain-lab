@@ -1,3 +1,4 @@
+import { domainOf, reportDomains } from '../data/reportDomains.js';
 import { politicalIdeas, schools } from '../data/surveySchools.js';
 import { byCase, decided, linkedCase, sideIndex } from './surveyEvidence.js';
 import { probeResponse, probes, rejectsPremise, withholdsJudgment } from './surveyProbes.js';
@@ -69,9 +70,8 @@ function distinguishes(survey, { school, supports }) {
   return !related || supports.some(group => group.topic.id === related && group.responseStatus !== 'varied');
 }
 
-function selectMatch(survey, groups) {
-  const map = new Map(groups.map(g => [g.topic.id, g]));
-  const options = schools.map(school => fit(school, map, survey)).filter(Boolean);
+function selectMatch(survey, map, options) {
+  if (!options.length) return null;
   const explicit = options.find(({ school }) => school.probe || school.reason);
   if (explicit) return explicit;
   const leadership = options.find(({ school }) => school.core.power === 'b' && probeResponse(survey, 'mandate') === 'yes');
@@ -143,9 +143,12 @@ function voluntaryMatch(survey, group, power) {
     const label = survey.initialIds.includes(row.item.id) ? '初答' : '补答';
     limits.push({ text: '也支持「' + row.item.short + '」', label, evidence: [directProof(row)] });
   }
+  const directions = { government: '自愿自治' };
+  if (specific) directions.economy = common ? '生产资料共有 · 按需分配' : '私人产权 · 自愿雇佣';
   return {
     name: !confirmed ? '自愿结社' : common ? '无政府共产主义' : privateMarket ? '无政府资本主义' : '无政府主义',
     scope: specific ? '公共权力与经济制度' : '公共权力',
+    domains: Object.keys(directions), directions,
     idea: specific ? '自愿加入、可以退出的自治组织可以取代政府。' : '公共事务可以由自愿结成的组织共同处理。',
     agreement: [{ text: specific ? production.options[production.choice] : association.options.voluntary, evidence }],
     limits,
@@ -167,11 +170,7 @@ function challengedMatch(survey, groups, result) {
   return match;
 }
 
-export function matchSchool(survey, groups) {
-  const result = selectMatch(survey, groups);
-  const challenged = challengedMatch(survey, groups, result);
-  if (challenged) return challenged;
-  if (!result) return focusedIdea(survey, groups);
+function schoolReference(survey, groups, result) {
   const { school } = result;
   const direct = groups.flatMap(group => group.rows);
   const sparse = direct.filter(row => !decided(row)).length > direct.length / 2;
@@ -181,4 +180,61 @@ export function matchSchool(survey, groups) {
     idea: sparse ? '这次只概括你已表态的部分，其他议题大多还拿不准。' : school.idea,
     agreement: agreements(survey, result, groups), limits: reservations(survey, result, groups),
   };
+}
+
+const domainFor = group => domainOf.get(group.topic.id);
+
+export function sectionSignal(section, map, priority) {
+  const supported = Object.keys(section.topics).map(id => map.get(id)).filter(group => group.side);
+  const relevant = supported.filter(group => priority.includes(group));
+  const eligible = relevant.length ? relevant : supported;
+  const group = eligible.find(confirmed) || eligible.find(group => group.status === 'aligned') || eligible[0];
+  if (!group) return null;
+  return { id: group.topic.id, direction: group.direction };
+}
+
+function fieldPositions(survey, map, groups, options, challenged) {
+  return reportDomains.map(domain => {
+    const seen = groups.filter(group => domainFor(group) === domain.id && group.rows.length);
+    const local = options.filter(({ core }) => core.every(group => domainFor(group) === domain.id));
+    const selected = selectMatch(survey, map, local);
+    const voluntary = challenged?.domains?.includes(domain.id);
+    const match = voluntary ? challenged : selected ? schoolReference(survey, groups, selected) : null;
+    const core = voluntary ? [] : selected?.core || [];
+    const signals = voluntary ? [] : domain.sections.map(section => sectionSignal(section, map, core)).filter(Boolean);
+    const unsettled = seen.some(group => ['varied', 'conditional'].includes(group.status)) ? '分情形' : '尚未确定';
+    const tendency = voluntary ? challenged.directions[domain.id] :
+      signals.map(signal => signal.direction).join(' · ') || (seen.length ? unsettled : '未涉及');
+    const summary = match ? tendency + ' · ' + match.name : tendency;
+    return {
+      id: domain.id, title: domain.title, summary, tendency, match, signals, covered: seen.length,
+      core: core.map(group => group.topic.id),
+    };
+  });
+}
+
+function crossDomain(result) {
+  if (!result || result.school.scope || result.core.length < 3 || result.reservations.length) return false;
+  if (new Set(result.core.map(domainFor)).size < 2) return false;
+  return result.core.every(group => group.status === 'aligned' && !group.trail.some(withholdsJudgment));
+}
+
+export function matchSchools(survey, groups) {
+  const map = new Map(groups.map(group => [group.topic.id, group]));
+  const options = schools.map(school => fit(school, map, survey)).filter(Boolean);
+  const selected = selectMatch(survey, map, options);
+  const challenged = challengedMatch(survey, groups, selected);
+  const match = challenged || (selected ? schoolReference(survey, groups, selected) : focusedIdea(survey, groups));
+  const qualified = challenged ? options.filter(option => !option.core.some(group => group.trail.some(rejectsPremise))) : options;
+  const fields = fieldPositions(survey, map, groups, qualified, challenged);
+  const core = !challenged && selected ? selected.core : [];
+  const applies = new Set(challenged?.domains || core.map(domainFor));
+  if (match && !applies.size) {
+    const source = match.agreement[0].evidence.find(row => byCase.has(row.id));
+    if (source) applies.add(domainOf.get(byCase.get(source.id).topic));
+  }
+  const coverage = fields.filter(field => applies.has(field.id)).map(field => field.title);
+  const overall = !challenged && !match?.scope && crossDomain(selected) && !options.some(other =>
+    other !== selected && crossDomain(other) && !other.core.every(group => core.includes(group)));
+  return { match, fields, coverage, overall: overall ? match : null };
 }

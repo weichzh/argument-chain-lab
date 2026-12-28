@@ -1,37 +1,59 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown } from 'lucide-react';
-import { drawMedallion, labelPosition, subjectKinds } from '../lib/reportArt.js';
-import { describeSubjects } from '../lib/reportSubjects.js';
-import { DialogueMark } from './Landing.jsx';
+import { ChevronRight } from 'lucide-react';
+import { drawMedallion, labelPosition, locateSubject } from '../lib/reportArt.js';
+import { subjectSections } from '../lib/reportSubjects.js';
+import { TopicLegend, TopicMark, TopicPoles, topicDescription } from './TopicMap.jsx';
 
-function hitSubject(event, count) {
-  const { left, top, width } = event.currentTarget.getBoundingClientRect();
-  const x = (event.clientX - left) / width - 0.5;
-  const y = (event.clientY - top) / width - 0.5;
-  const radius = Math.hypot(x, y);
-  if (radius < 0.125 || radius > 0.41) return -1;
-  const twist = Math.max(0, (0.34 - radius) * 0.3);
-  return Math.round((1 + Math.atan2(x, -y) / (2 * Math.PI) + twist) * count) % count;
-}
+const covered = items => items.filter(item => item.kind !== 'empty').length;
+const preferred = items => items.find(item => item.kind !== 'empty') || items[0];
 
-export function ReportLegend({ kinds }) {
-  return <div className="report-legend">
-    {Object.entries(subjectKinds).map(([kind, label]) => kinds.has(kind) &&
-      <span key={kind}><i aria-hidden="true" className={kind} />{label}</span>)}
+function WheelTopics({ section, item, choose, onEvidence }) {
+  return <div className="wheel-topics">
+    <div className="wheel-info">
+      <span>{section.title}</span>
+      {onEvidence && item.kind !== 'empty' &&
+        <button className="survey-link" type="button" onClick={() => onEvidence(item.id)}>看原答<ChevronRight size={15} /></button>}
+    </div>
+    <div className="topic-strip" style={{ '--count': section.items.length }}>
+      {section.items.map(topic => <button type="button" key={topic.id} data-subject={topic.id}
+        aria-label={topicDescription(topic)} aria-pressed={item === topic}
+        onClick={() => choose(section, topic)}>
+        <TopicMark item={topic} directions={false} />
+      </button>)}
+    </div>
+    <TopicPoles item={item} />
   </div>;
 }
 
-export default function ReportWheel({ groups, onEvidence }) {
+export default function ReportWheel({ groups, focus, select, onEvidence }) {
   const canvas = useRef(null);
-  const [directions, setDirections] = useState(false);
-  const [pinned, setPinned] = useState(-1);
-  const [hovered, setHovered] = useState(-1);
-  const subjects = useMemo(() => describeSubjects(groups), [groups]);
-  const selected = hovered === -1 ? pinned : hovered;
-  const current = subjects[selected];
-  const choose = index => {
-    setHovered(-1);
-    setPinned(old => old === index ? -1 : index);
+  const [counts, setCounts] = useState(false);
+  const [hovered, setHovered] = useState(null);
+  const sections = useMemo(() => subjectSections(groups), [groups]);
+  const answered = groups.filter(group => group.rows.length).length;
+  const coverage = '已涉及 ' + answered + ' / ' + groups.length + ' 个议题';
+  const pinned = sections.find(section => section.id === focus?.section);
+  const current = hovered?.section || pinned;
+  const item = pinned && (pinned.items.find(row => row.id === focus.item) || preferred(pinned.items));
+  const preview = hovered?.item || (current === pinned && item);
+  const locate = (event, label) => {
+    const { left, top, width } = canvas.current.getBoundingClientRect();
+    const hit = locateSubject(sections, (event.clientX - left) / width - 0.5, (event.clientY - top) / width - 0.5);
+    return label && hit?.section !== label ? { section: label } : hit;
+  };
+  const hover = (event, label) => {
+    if (event.pointerType !== 'mouse') return;
+    const hit = locate(event, label);
+    if (hit?.section !== hovered?.section || hit?.item !== hovered?.item) setHovered(hit);
+  };
+  const choose = (section, topic) => {
+    setHovered(null);
+    if (!section || (pinned === section && !topic)) select(null);
+    else select({ domain: section.domain, section: section.id, item: (topic || preferred(section.items)).id });
+  };
+  const activate = (event, label) => {
+    const hit = locate(event, label);
+    choose(hit?.section, hit?.item);
   };
   useEffect(() => {
     const element = canvas.current;
@@ -41,52 +63,49 @@ export default function ReportWheel({ groups, onEvidence }) {
       if (element.width !== size) element.width = element.height = size;
       const ctx = element.getContext('2d');
       ctx.clearRect(0, 0, size, size);
-      drawMedallion(ctx, size, subjects, selected);
+      const highlight = hovered && (hovered.item || hovered.section !== pinned);
+      drawMedallion(ctx, size, sections, highlight ? { section: hovered.section.id, item: hovered.item?.id } : focus);
     };
     const observer = new ResizeObserver(paint);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [selected, subjects]);
+  }, [focus, hovered, pinned, sections]);
 
-  return <figure className="report-wheel" aria-label="十二个议题的倾向，点选议题查看方向">
-    <div className={directions ? 'wheel-face directions' : 'wheel-face'} onPointerLeave={() => setHovered(-1)}
-      onKeyDown={event => {
-        if (event.key === 'Escape') choose(-1);
-      }}>
+  return <figure className="report-wheel" aria-label={sections.length + ' 组，' + coverage}
+    onKeyDown={event => {
+      if (event.key === 'Escape') choose(null);
+    }}>
+    <div className="wheel-face" onPointerLeave={() => setHovered(null)}>
       <canvas ref={canvas} aria-hidden="true"
-        onPointerMove={event => {
-          if (event.pointerType === 'mouse') setHovered(hitSubject(event, subjects.length));
-        }}
-        onClick={event => choose(hitSubject(event, subjects.length))} />
-      {subjects.map(({ id, label, kind, title, direction }, index) => {
-        const [x, y] = labelPosition(index, subjects.length, 45.8);
-        return <button key={id} type="button" className={'wheel-label ' + kind}
-          style={{ left: (50 + x * (directions ? 1.01 : 1)) + '%', top: (50 + y) + '%' }}
-          aria-label={title + '，' + direction + '，' + subjectKinds[kind]} aria-pressed={pinned === index}
-          data-current={index === selected} onClick={() => choose(index)}
-          onPointerEnter={event => {
-            if (event.pointerType === 'mouse') setHovered(index);
-          }}
-          onPointerLeave={() => setHovered(-1)}>
-          {directions ? direction : label}
+        onPointerMove={event => hover(event, null)} onClick={event => activate(event, null)} />
+      {sections.map((section, index) => {
+        const { id, label, title, items } = section;
+        const [x, y] = labelPosition(index, sections.length, 45.8);
+        const count = covered(items) + '/' + items.length;
+        return <button key={id} type="button" className="wheel-label" data-section={id}
+          style={{ left: (50 + x) + '%', top: (50 + y) + '%' }}
+          aria-label={title + '，已涉及 ' + count + ' 个议题'} aria-pressed={pinned === section}
+          data-current={current ? current === section : section.domain === focus?.domain} onClick={event => activate(event, section)}
+          onPointerMove={event => hover(event, section)}
+          onPointerLeave={() => setHovered(null)}>
+          {counts ? count : label}
         </button>;
       })}
-      <button type="button" className="wheel-center" aria-live="polite" aria-pressed={directions}
-        aria-label={pinned !== -1 ? '收起所选议题' : directions ? '看议题' : '看倾向'}
-        onPointerEnter={() => setHovered(-1)} onClick={() => {
-          if (pinned !== -1) choose(-1);
-          else setDirections(!directions);
+      <button type="button" className="wheel-center" aria-live="polite" aria-pressed={counts}
+        title={focus ? '收起所选议题' : counts ? '看分组' : coverage + '，点击查看各组覆盖情况'}
+        aria-label={focus ? '收起所选议题' : counts ? '看分组' : '看覆盖'}
+        onPointerEnter={() => setHovered(null)} onClick={() => {
+          if (focus) choose(null);
+          else setCounts(!counts);
         }}>
-        {current ? <><span>{current.label}</span><strong>{current.direction}</strong></> :
-          <><DialogueMark /><span>{directions ? '看议题' : '看倾向'}</span></>}
+        {current ? <><span>{preview ? preview.label : current.label}</span>
+          <strong>{preview ? preview.direction : covered(current.items) + ' / ' + current.items.length}</strong></> :
+          <><strong>{answered} / {groups.length}</strong><span>{focus ? '看全部' : counts ? '看分组' : '议题覆盖'}</span></>}
       </button>
     </div>
     <figcaption>
-      {pinned !== -1 ? <div className="wheel-info">
-        <span>{subjects[pinned].title} · {subjectKinds[subjects[pinned].kind]}</span>
-        {onEvidence && subjects[pinned].kind !== 'empty' &&
-          <button className="survey-link" type="button" onClick={() => onEvidence(subjects[pinned].id)}>看原答<ArrowDown size={15} /></button>}
-      </div> : <ReportLegend kinds={new Set(subjects.map(item => item.kind))} />}
+      {pinned ? <WheelTopics section={pinned} item={item} choose={choose} onEvidence={onEvidence} />
+        : preview ? <TopicPoles item={preview} preview /> : <TopicLegend />}
     </figcaption>
   </figure>;
 }

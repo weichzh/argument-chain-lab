@@ -168,8 +168,23 @@ async function verifyOffline(browser) {
   await page.goto(site);
   await click(page, '开始测试');
   await verifyReading(page, site);
+  await page.evaluate(({ key, survey }) => {
+    localStorage.setItem(key, JSON.stringify({ storageVersion: 10, view: 'survey', survey }));
+  }, { key, survey });
+  await page.reload();
+  await click(page, '分享报告');
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('img').waitFor();
+  assert.equal(await dialog.getByRole('button', { name: '复制链接' }).count(), 0);
+  assert(!(await dialog.innerText()).includes(privateText));
+  const received = page.waitForEvent('download');
+  await click(page, '保存图片');
+  const png = await readFile(await (await received).path());
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert(png.readUInt32BE(20) > 1200);
+  assert(!png.includes(Buffer.from(privateText)));
   assert.deepEqual(errors, []);
-  console.log('已验证断网打开单文件网页、下载相同的访谈 Skill、阅读方法论和继续答题。');
+  console.log('已验证断网打开单文件网页、下载相同的访谈 Skill、阅读方法论、继续答题和保存报告图片。');
 }
 
 server.listen(0, '127.0.0.1');

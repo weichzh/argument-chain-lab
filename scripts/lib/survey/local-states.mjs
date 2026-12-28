@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { topics } from '../../../src/lib/surveyBank.js';
+import { directionPairs } from '../../../src/data/reportDirections.js';
 import { evidence, predict, pressureBasis } from '../../../src/lib/surveyEvidence.js';
 import { newSurvey } from '../../../src/lib/surveyState.js';
+import { subjectKind, subjectTone } from '../../../src/lib/reportSubjects.js';
 import { predictionFromAnswers } from './prediction-spec.mjs';
 
 const choices = ['yes', 'no', 'unsure'].map(choice => ({ choice, note: '' }));
 
-function checkDirection(group, answers) {
+function checkDirection(group, answers, tones) {
   const { rows, topic, status, side } = group;
   assert.equal(Object.keys(answers).length, rows.length, topic.id);
   const counts = { a: 0, b: 0 };
@@ -25,6 +27,8 @@ function checkDirection(group, answers) {
   const supported = [...positive].filter(value => counts[value] >= 2);
   const unique = positive.size === 1 && supported.length === 1 && Math.min(counts.a, counts.b) < 2;
   assert.equal(side, unique ? supported[0] : null, topic.id);
+  assert.equal(subjectKind(group), unique ? supported[0] : rows.length ? 'open' : 'empty', topic.id);
+  assert.equal(subjectTone(group), unique ? tones[supported[0]] : rows.length ? 'open' : 'empty', topic.id);
 }
 
 function rememberEntry(entries, group, basis, answers) {
@@ -41,12 +45,17 @@ export function verifyLocalStates() {
   const entries = new Map();
   for (const topic of topics) {
     const { cases } = topic;
+    const pair = directionPairs.find(pair => Object.hasOwn(pair.topics, topic.id));
+    const [anchor] = pair.topics[topic.id];
+    const tones = Object.fromEntries(['a', 'b'].map((side, index) => [
+      side, pair.directions[Number(topic.poles[index] !== anchor)],
+    ]));
     const survey = { ...newSurvey(), phase: 'result' };
     const { answers } = survey;
     const inspect = () => {
       totals.states++;
       const group = evidence(survey, topic, false);
-      checkDirection(group, answers);
+      checkDirection(group, answers, tones);
       if (group.rows.length) {
         const { start, refs } = pressureBasis(survey, group);
         assert(refs.length && refs.every(id => answers[id]));

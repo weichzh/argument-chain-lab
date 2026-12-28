@@ -1,7 +1,7 @@
 import {
   answered, byCase, byTopic, planPressure, predict, progress, variedOrder,
 } from './surveyEvidence.js';
-import { corrections, newSurvey, noteLimit, readSurvey, restoreRun, validAnswer } from './surveyRecords.js';
+import { corrections, newSurvey, noteLimit, readSurvey, validAnswer } from './surveyRecords.js';
 import { firstMissing } from './surveySchedule.js';
 import { casePrompt, promptAt, roundPrompt, startRound } from './surveyPrompts.js';
 
@@ -84,6 +84,8 @@ function blindTargets(survey, inferred) {
   return topics.slice(0, 3);
 }
 
+export const blindCheckSize = (survey, inferred) => blindTargets(survey, inferred).length;
+
 function startCheck(survey, mode) {
   const { missing, inferred } = progress(survey);
   const targets = mode === 'blind' ? blindTargets(survey, inferred) : mode === 'needs' ? missing.filter(item => !inferred.includes(item)) : missing;
@@ -114,24 +116,25 @@ function archive(survey, keys) {
   return { ...survey, history: [...(survey.history || []), ...history] };
 }
 
-function replaceAnswer(survey, answer) {
+function refreshAgenda(survey) {
+  const { phase, run, check } = survey;
+  const next = run ? nextPressure(survey, run) : { ...survey };
+  if (phase === 'pressure') return next;
+  next.phase = phase;
+  if (phase === 'opening' && !firstMissing(next)) next.phase = 'initial';
+  if (!check || phase === 'reveal') return next;
+  const verified = nextCheck(next, check.mode, check.ids, check.index);
+  return phase === 'verify' ? verified : { ...next, check: verified.check };
+}
+
+function replaceAnswer(survey, answer, keepPlace) {
   const { edit } = survey;
   const next = { ...survey, edit: null };
   if (edit.id) {
     const stale = dependentRounds(survey, edit.id, answer);
     const rounds = Object.fromEntries(Object.entries(survey.rounds).filter(([key]) => !stale.includes(key)));
     const answers = { ...survey.answers, [edit.id]: answer };
-    const updated = { ...archive(next, stale), answers, rounds };
-    if (survey.check) {
-      const { mode, ids, index } = survey.check;
-      updated.check = nextCheck(updated, mode, ids, index).check;
-    }
-    const resume = restoreRun(updated, survey.run?.resume);
-    updated.run = restoreRun(updated, survey.run);
-    if (resume && updated.run) updated.run.resume = resume;
-    else if (resume) updated.run = resume;
-    if (updated.phase === 'opening' && !firstMissing(updated)) updated.phase = 'initial';
-    return updated;
+    return refreshAgenda({ ...archive(next, stale), answers, rounds });
   }
   const original = survey.rounds[edit.key];
   if (original.trail[edit.index].choice === answer.choice) {
@@ -141,7 +144,8 @@ function replaceAnswer(survey, answer) {
   const round = { ...original, trail: [...original.trail.slice(0, edit.index), answer] };
   if (edit.index === 0) delete round.legacyFact;
   const rounds = { ...survey.rounds, [edit.key]: round };
-  const updated = { ...archive(next, [edit.key]), rounds, check: null };
+  const updated = { ...archive(next, [edit.key]), rounds };
+  if (keepPlace || survey.check || !['pressure', 'result'].includes(survey.phase)) return refreshAgenda(updated);
   if (survey.phase !== 'pressure') return focusRound(updated, edit.key);
   const index = survey.run.keys.indexOf(edit.key);
   if (index < 0) return focusRound(updated, edit.key);
@@ -157,7 +161,7 @@ function submit(survey, event) {
   if (survey.edit) {
     const old = prompt.previous;
     if (old.choice === entry.choice && old.note === entry.note) return { ...survey, edit: null };
-    return replaceAnswer(survey, entry);
+    return replaceAnswer(survey, entry, event.type === 'revise');
   }
   if (survey.phase === 'pressure') {
     const key = roundKey(survey);
@@ -179,23 +183,34 @@ function submit(survey, event) {
   return nextCheck(next, mode, ids, index + 1);
 }
 
+export function reviewAnswer(survey, target) {
+  if (target?.type === 'edit' && byCase.has(target.id) && survey.answers[target.id]) {
+    return { ...survey, edit: { id: target.id } };
+  }
+  if (target?.type === 'editRound' && Object.hasOwn(survey.rounds, target.key) && Number.isInteger(target.index)
+    && survey.rounds[target.key].trail[target.index]) {
+    return { ...survey, edit: { key: target.key, index: target.index } };
+  }
+  return null;
+}
+
 export function reduceSurvey(survey, event) {
   if (event.type === 'restart') return newSurvey();
   if (event.type === 'cancelEdit') return { ...survey, edit: null };
   if (event.type === 'submit') return submit(survey, event);
+  if (event.type === 'revise') {
+    const selected = reviewAnswer(survey, event.target);
+    if (!selected) return survey;
+    const revised = submit(selected, event);
+    return revised === selected ? survey : revised;
+  }
   if (survey.edit) return survey;
   const { phase, check, run } = survey;
   if (event.type === 'report') {
     const next = phase === 'opening' ? 'initial' : 'result';
     return { ...survey, phase: next, check: phase === 'reveal' ? null : check };
   }
-  if (event.type === 'edit' && survey.answers[event.id] && byCase.has(event.id) && ['initial', 'result', 'opening'].includes(phase)) {
-    return { ...survey, edit: { id: event.id } };
-  }
-  if (event.type === 'editRound' && Object.hasOwn(survey.rounds, event.key) && Number.isInteger(event.index)
-    && survey.rounds[event.key].trail[event.index] && ['pressure', 'result'].includes(phase)) {
-    return { ...survey, edit: { key: event.key, index: event.index } };
-  }
+  if (event.type === 'edit' || event.type === 'editRound') return reviewAnswer(survey, event) || survey;
   if (phase === 'reveal' && event.type === 'next') {
     const correction = Object.hasOwn(corrections, event.correction) ? event.correction : null;
     const note = typeof event.note === 'string' ? event.note.trim().slice(0, noteLimit) : '';

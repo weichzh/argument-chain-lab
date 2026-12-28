@@ -1,5 +1,5 @@
 import { concreteCondition, jointFinding, recordedChoice, roundProof, quote } from './surveyFindings.js';
-import { matchSchool } from './surveyMatch.js';
+import { matchSchools } from './surveyMatch.js';
 import {
   answered, answerLabel, attemptCurrent, byCase, byTopic, decided, discrepancy, evidence, otherLabels, responses, roundSubject, sideIndex, topics,
 } from './surveyEvidence.js';
@@ -112,11 +112,11 @@ function reflections(survey, groups, match) {
 
 export function profile(survey) {
   const groups = reportGroups(survey, false);
-  const match = matchSchool(survey, groups);
+  const { match, fields, coverage, overall } = matchSchools(survey, groups);
   const reflection = match?.limits.length ? null : reflections(survey, groups, match);
   return {
     headline: match?.name || '还没有明确的流派', idea: match ? match.idea : headline(groups),
-    match, groups, reflection,
+    match, groups, reflection, fields, coverage, overall,
   };
 }
 
@@ -151,16 +151,19 @@ export const attemptTitle = attempt => !decided(attempt.answer) ? '这次还不�
 
 export function surveyText(survey) {
   const initial = survey.phase === 'initial';
-  const { headline, idea, match, reflection } = profile(survey);
-  const lines = [initial ? '初步倾向' : '我的政治立场', ''];
+  const { headline, idea, match, reflection, fields, coverage, overall } = profile(survey);
+  const lines = [initial ? '初步倾向' : '立场', ''];
   if (!initial) {
-    const label = match?.scope ? match.scope + ' · ' : match ? '最接近的流派 · ' : '';
-    lines.push(label + headline);
+    if (overall) lines.push('跨领域参照 · ' + overall.name, '依据来自' + coverage.join('、'), '');
+    else lines.push('暂未找到跨领域参照', '');
+    lines.push('各领域倾向', ...fields.map(field => field.title + ' · ' + field.summary), '');
+    const label = match?.scope || coverage.join('、');
+    if (!overall) lines.push((match ? label + '参照 · ' : '') + headline);
     if (idea) lines.push(idea);
     lines.push('');
     if (match) lines.push('认同', ...match.agreement.map(entry => entry.text), '');
     const entries = reflection?.label === '原话' ? null : reflection?.entries || match?.limits;
-    if (entries) {
+    if (entries?.length) {
       let label;
       for (const entry of entries) {
         const next = entry.label || reflection?.label || '保留';
@@ -168,7 +171,6 @@ export function surveyText(survey) {
         lines.push(entry.text);
         label = next;
       }
-      if (!entries.length) lines.push('保留', '暂未发现明确分歧');
       lines.push('');
     }
   }

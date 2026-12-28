@@ -127,13 +127,12 @@ export async function reportPoster(card, site) {
   await document.fonts.load('900 164px "Survey Title"', card.headline);
   const canvas = document.createElement('canvas');
   canvas.width = width;
-  const ctx = canvas.getContext('2d');
-  paint(ctx, card, site);
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => {
-      canvas.width = canvas.height = 0;
-      if (blob) resolve(blob);
-      else reject(Error('无法生成图片。'));
-    }, 'image/png');
-  });
+  try {
+    paint(canvas.getContext('2d'), card, site);
+    const png = canvas.toDataURL('image/png');
+    if (!png.startsWith('data:image/png;base64,')) throw Error('无法生成图片。');
+    return png;
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
 }

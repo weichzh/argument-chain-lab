@@ -1,9 +1,14 @@
 const tau = 2 * Math.PI;
-const pigments = {
-  clear: ['#14248c', '#215ff9', '#162ec4'],
-  qualified: ['#c44823', '#ff8948', '#e54521'],
-  uncertain: ['#596f93', '#95a7bf', '#647995'],
-  empty: ['#bdc4ca', '#d1d4d9', '#c1c6cc'],
+const diameter = 512;
+const markerRadius = 202;
+const markerSpan = 0.82;
+export const markers = {
+  left: { ink: '#bb302d', light: '#ff614c', deep: '#9a1e2f', path: 'M-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0' },
+  right: { ink: '#214ad5', light: '#316dff', deep: '#16278d', path: 'M-4.5 -4.5h9v9h-9z' },
+  liberty: { ink: '#007263', light: '#0cb698', deep: '#075951', path: 'M0 -6L6 0L0 6L-6 0z' },
+  authority: { ink: '#975600', light: '#f5b327', deep: '#aa5403', path: 'M0 -5.7L5.8 4.5H-5.8z' },
+  open: { ink: '#67727f', light: '#c4ccd4', deep: '#8995a2', path: 'M-5 -1.6H5V1.6H-5Z' },
+  empty: { ink: '#8995a4', path: 'M-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0 M-3.7 0a3.7 3.7 0 1 1 7.4 0a3.7 3.7 0 1 1 -7.4 0' },
 };
 
 function polar(radius, degree) {
@@ -11,31 +16,38 @@ function polar(radius, degree) {
   return [radius * Math.sin(angle), -radius * Math.cos(angle)];
 }
 
-function weave(ctx, subject) {
-  const [deep, light, edge] = pigments[subject.kind];
-  const ink = ctx.createLinearGradient(0, -62, 0, -195);
-  ink.addColorStop(0, deep);
-  ink.addColorStop(0.56, light);
-  ink.addColorStop(1, edge);
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 0.85;
-  const reverse = subject.side === 'b';
-  const count = subject.kind === 'empty' ? 6 : 32;
-  for (let j = 0; j <= count; j++) {
-    const t = j / count;
-    const q = t * 2 - 1;
-    const start = polar(68 + t * 22, -32 + 20 * t);
-    const tip = polar(193 - 30 * t, 9 * q);
-    const inner = (reverse ? 28 : 35) + 12 * t;
-    const outer = 51 - t * 27;
-    const a = polar(inner, -32 + t * 20 + 90);
-    const b = polar(outer, q * 9 + 90);
-    ctx.beginPath();
-    ctx.moveTo(...start);
-    ctx.bezierCurveTo(start[0] + a[0], start[1] + a[1], tip[0] + b[0], tip[1] + b[1], ...tip);
-    ctx.bezierCurveTo(tip[0] - b[0], tip[1] - b[1], start[0] - a[0], start[1] - a[1], ...start);
-    ctx.closePath();
-    ctx.stroke();
+function thread(ctx, t, reverse) {
+  const q = t * 2 - 1;
+  const start = polar(68 + t * 22, -32 + 20 * t);
+  const tip = polar(193 - 30 * t, 9 * q);
+  const a = polar((reverse ? 28 : 35) + 12 * t, -32 + t * 20 + 90);
+  const b = polar(51 - t * 27, q * 9 + 90);
+  ctx.beginPath();
+  ctx.moveTo(...start);
+  ctx.bezierCurveTo(start[0] + a[0], start[1] + a[1], tip[0] + b[0], tip[1] + b[1], ...tip);
+  ctx.bezierCurveTo(tip[0] - b[0], tip[1] - b[1], start[0] - a[0], start[1] - a[1], ...start);
+  ctx.closePath();
+  ctx.stroke();
+}
+
+function weave(ctx, item, index, total, focused) {
+  const empty = item.kind === 'empty';
+  const count = empty ? 2 : item.tone === 'open' ? 3 : 6;
+  if (empty) {
+    ctx.strokeStyle = '#bdc6d2';
+    ctx.lineWidth = 0.64;
+  } else {
+    const { deep, light, ink: edge } = markers[item.tone];
+    const ink = ctx.createLinearGradient(0, -62, 0, -195);
+    ink.addColorStop(0, deep);
+    ink.addColorStop(0.56, light);
+    ink.addColorStop(1, edge);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = focused ? 1.45 : 0.94;
+  }
+  for (let i = 0; i < count; i++) {
+    const t = (index + (i + 0.5) / count) / total;
+    thread(ctx, t, item.kind === 'b');
   }
 }
 
@@ -47,45 +59,53 @@ function ring(ctx, radius, ink, width) {
   ctx.stroke();
 }
 
-export const subjectKinds = {
-  clear: '倾向明确', qualified: '有保留', uncertain: '未确定', empty: '未答',
-};
+const symbols = new Map();
 
-function drawSymbol(ctx, kind, radius) {
-  ctx.save();
-  ctx.fillStyle = pigments[kind][0];
-  if (kind === 'qualified') {
-    ctx.rotate(Math.PI / 4);
-    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
-  } else if (kind === 'empty') {
-    ctx.fillRect(-radius, -1, radius * 2, 2);
-  } else if (kind === 'uncertain') {
-    ring(ctx, radius, ctx.fillStyle, radius * 0.55);
-  } else {
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, tau);
-    ctx.fill();
-  }
-  ctx.restore();
+function drawSymbol(ctx, tone, scale) {
+  if (!symbols.has(tone)) symbols.set(tone, new Path2D(markers[tone].path));
+  ctx.scale(scale, scale);
+  ctx.fillStyle = markers[tone].ink;
+  ctx.fill(symbols.get(tone));
 }
 
 export function labelPosition(index, count, radius) {
   return polar(radius, index * 360 / count);
 }
 
-export function drawMedallion(ctx, size, subjects, selected) {
+export function locateSubject(sections, x, y) {
+  const radius = Math.hypot(x, y);
+  if (radius < 0.125 || radius > 0.41) return null;
+  const twist = Math.max(0, (0.34 - radius) * 0.3);
+  const position = (1 + Math.atan2(x, -y) / tau + twist) * sections.length;
+  const index = Math.round(position);
+  const section = sections[index % sections.length];
+  const offset = (position - index) / markerSpan + 0.5;
+  const onRing = Math.abs(radius * diameter - markerRadius) <= 8;
+  const item = onRing ? section.items[Math.floor(offset * section.items.length)] : undefined;
+  return { section, item };
+}
+
+export function drawMedallion(ctx, size, sections, focus) {
   ctx.save();
   ctx.translate(size / 2, size / 2);
-  ctx.scale(size / 512, size / 512);
-  ring(ctx, 202, '#c1cada', 0.75);
+  ctx.scale(size / diameter, size / diameter);
   ring(ctx, 62, '#a6b5d4', 0.75);
-  subjects.forEach((subject, index) => {
+  sections.forEach((section, index) => {
+    const active = !focus || (focus.section ? section.id === focus.section : section.domain === focus.domain);
     ctx.save();
-    ctx.rotate(index * tau / subjects.length);
-    ctx.globalAlpha = selected < 0 || selected === index ? 0.90 : 0.25;
-    weave(ctx, subject);
-    ctx.translate(0, -202);
-    drawSymbol(ctx, subject.kind, index === selected ? 5 : 3.5);
+    ctx.rotate(index * tau / sections.length);
+    section.items.forEach((item, j) => {
+      const focused = focus?.item === item.id;
+      ctx.save();
+      ctx.globalAlpha = !active ? 0.16 : focused ? 1 : focus?.item ? 0.38 : 0.92;
+      weave(ctx, item, j, section.items.length, focused);
+      const offset = (j + .5) / section.items.length - .5;
+      ctx.rotate(offset * markerSpan * tau / sections.length);
+      ctx.translate(0, -markerRadius);
+      ctx.rotate(-index * tau / sections.length - offset * markerSpan * tau / sections.length);
+      drawSymbol(ctx, item.tone, focused ? .94 : .64);
+      ctx.restore();
+    });
     ctx.restore();
   });
   ctx.restore();

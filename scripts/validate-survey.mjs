@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { verifyCatalog } from './lib/survey/catalog.mjs';
 import { schools } from '../src/data/surveySchools.js';
-import { byCase, topics, cases } from '../src/lib/surveyBank.js';
+import { domainOf, reportDomains } from '../src/data/reportDomains.js';
+import { directionNames, directionPairs } from '../src/data/reportDirections.js';
+import { markers } from '../src/lib/reportArt.js';
+import { byCase, byTopic, topics, cases } from '../src/lib/surveyBank.js';
 import { answerLabel, planPressure, predict } from '../src/lib/surveyEvidence.js';
 import { probes } from '../src/lib/surveyProbes.js';
 import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey, roundRows } from '../src/lib/surveyState.js';
@@ -15,17 +18,58 @@ function answer(survey, choice) {
   return next;
 }
 
+function verifyDomains() {
+  const sections = reportDomains.flatMap(domain => domain.sections);
+  const entries = sections.flatMap(section => Object.entries(section.topics));
+  for (const domain of reportDomains) assert.equal(domain.sections.length, 2, domain.title);
+  for (const rows of [reportDomains, sections]) {
+    assert.equal(rows.length, new Set(rows.map(row => row.id)).size);
+    assert.equal(rows.length, new Set(rows.map(row => row.title)).size);
+  }
+  assert.deepEqual(entries.map(([id]) => id).sort(), topics.map(topic => topic.id).sort(), '议题分组存在重复或遗漏');
+  const assignments = directionPairs.flatMap(pair => Object.keys(pair.topics));
+  assert.deepEqual(assignments.sort(), topics.map(topic => topic.id).sort(), '议题颜色存在重复或遗漏');
+  assert.deepEqual(directionPairs.map(pair => pair.directions), [['left', 'right'], ['liberty', 'authority']]);
+  for (const { topics } of directionPairs) {
+    for (const [id, [anchor, question]] of Object.entries(topics)) {
+      assert(byTopic.get(id).poles.includes(anchor), id + ' 的主张已经变化');
+      assert(question.endsWith('？') && question !== byTopic.get(id).title, id + ' 需要说明比较角度');
+    }
+  }
+  assert.deepEqual(Object.keys(markers).sort(), Object.keys(directionNames).sort());
+  for (const key of ['path', 'ink']) assert.equal(new Set(Object.values(markers).map(marker => marker[key])).size, Object.keys(markers).length);
+  assert.equal(entries.length, new Set(entries.map(([, label]) => label)).size, '议题简称重复');
+  for (const section of sections) {
+    assert(Object.keys(section.topics).length && section.label && section.title, section.id);
+    for (const [id, label] of Object.entries(section.topics)) assert(label && label.length <= 3, id);
+  }
+}
+
 function verifyEvidence(survey) {
-  const { match } = profile(survey);
-  if (!match) return;
+  const { match, fields, overall, coverage } = profile(survey);
+  if (overall) {
+    assert.equal(overall, match);
+    assert(!overall.scope && coverage.length > 1, overall.name);
+  }
+  for (const field of fields) {
+    for (const id of field.core) assert.equal(domainOf.get(id), field.id, field.title);
+    for (const { id } of field.signals) assert.equal(domainOf.get(id), field.id, field.title);
+    assert(field.tendency && field.summary.includes(field.tendency), field.title);
+    if (field.match) {
+      assert(field.summary.includes(field.match.name) && field.tendency !== field.match.name, field.title);
+      if (field.core.length) assert(field.signals.some(signal => field.core.includes(signal.id)), field.title);
+    }
+  }
   const sources = new Map(Object.entries(survey.answers).map(([id, row]) => [id, [byCase.get(id).statement, answerLabel(row)]]));
   for (const round of Object.values(survey.rounds)) {
     for (const row of roundRows(survey, round)) sources.set(row.id, [row.scene + row.question, spoken(row)]);
   }
-  for (const entry of [...match.agreement, ...match.limits]) {
-    assert(entry.text && entry.evidence.length, match.name);
-    assert.equal(new Set(entry.evidence.map(row => row.id)).size, entry.evidence.length, entry.text);
-    for (const row of entry.evidence) assert.deepEqual([row.statement, row.answer], sources.get(row.id), entry.text);
+  for (const reference of [match, ...fields.map(field => field.match)].filter(Boolean)) {
+    for (const entry of [...reference.agreement, ...reference.limits]) {
+      assert(entry.text && entry.evidence.length, reference.name);
+      assert.equal(new Set(entry.evidence.map(row => row.id)).size, entry.evidence.length, entry.text);
+      for (const row of entry.evidence) assert.deepEqual([row.statement, row.answer], sources.get(row.id), entry.text);
+    }
   }
 }
 
@@ -80,8 +124,12 @@ function verifySchool(school) {
     }
   }
   state = reduceSurvey(state, { type: 'report' });
-  const { match } = profile(state);
+  const { match, fields, coverage } = profile(state);
   assert.equal(match?.name, name);
+  const domains = new Set(Object.keys(core).map(id => domainOf.get(id)));
+  assert.deepEqual(coverage, reportDomains.filter(domain => domains.has(domain.id)).map(domain => domain.title), name);
+  const represented = fields.filter(field => field.match?.name === name);
+  assert.equal(represented.length, Number(domains.size === 1), name);
   verifyEvidence(state);
   let supplemented = reduceSurvey(state, { type: 'verify', mode: 'all' });
   while (supplemented.phase === 'verify') supplemented = answer(supplemented, 'unsure');
@@ -104,14 +152,16 @@ function verifySchool(school) {
     assert(proof.some(row => row.id === id), name + ' 缺少依据 ' + id);
     const edit = reduceSurvey(state, { type: 'edit', id });
     const changed = answer(edit, 'unsure');
-    const revised = profile(changed).match;
+    const { match: revised, fields: revisedFields } = profile(changed);
     assert.notEqual(revised?.name, name, name + ' 沿用了撤回的证据 ' + id);
+    assert(!revisedFields.some(field => field.match?.name === name), name + ' 的领域结论沿用了撤回的证据 ' + id);
     verifyEvidence(changed);
   }
   return required.size;
 }
 
 verifyCatalog();
+verifyDomains();
 const withdrawn = schools.reduce((count, school) => count + verifySchool(school), 0);
 const checked = topics.reduce((count, topic) => count + verifyPairs(topic), 0);
 console.log('Survey validation: ' + schools.length + ' schools, ' + withdrawn + ' withdrawals and ' + checked + ' two-answer prediction checks.');

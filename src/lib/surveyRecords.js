@@ -1,4 +1,4 @@
-import { answered, byCase, byTopic, cases, decided, predict, sideFor, surveyVersion } from './surveyEvidence.js';
+import { answered, byCase, byTopic, decided, predict, sideFor, surveyVersion } from './surveyEvidence.js';
 import { casePrompt, promptAt, roundPrompt, startRound } from './surveyPrompts.js';
 import { firstMissing } from './surveySchedule.js';
 
@@ -106,7 +106,9 @@ export function restoreRun(survey, run) {
 export function readSurvey(raw) {
   if (![surveyVersion, '2.0.1'].includes(raw?.version) || raw.format !== 'proposition' || !raw.answers || typeof raw.answers !== 'object') return null;
   const survey = { ...newSurvey(), version: raw.version };
-  for (const item of cases) {
+  for (const id of Object.keys(raw.answers)) {
+    const item = byCase.get(id);
+    if (!item) continue;
     const entry = validAnswer(casePrompt(item), raw.answers[item.id]);
     if (entry) survey.answers[item.id] = entry;
   }
