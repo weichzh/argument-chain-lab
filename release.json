@@ -1,0 +1,10 @@
+{
+  "schema": "argument-chain-release",
+  "applicationVersion": "2.1.0",
+  "modelVersion": "2.1.0",
+  "modelFile": "assets/survey-bank-KAY16NKH.js",
+  "sourceCommit": "d9ffb0b816247827550d6175b7de6b9078be6ab1",
+  "sourceDirty": false,
+  "modelSha256": "b0c2cddb46ddd73c1f4ed32bb3e82bca58cbe525ac67eedf4330b7556a5d0b14",
+  "builtAt": "2026-12-28T01:30:08.834Z"
+}
