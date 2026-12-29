@@ -13,18 +13,18 @@ export function DirectionMark({ tone, outline }) {
   </svg>;
 }
 
-export function TopicLegend() {
+export function TopicLegend({ direct }) {
   return <div className="report-legend">
     {[['left', 'right', 'liberty', 'authority'], ['open', 'empty']].map(row =>
       <div key={row[0]}>{row.map(tone =>
-        <span key={tone}><DirectionMark tone={tone} />{directionNames[tone]}</span>)}</div>)}
+        <span key={tone}><DirectionMark tone={tone} />{direct && tone === 'open' ? '其他或未定' : directionNames[tone]}</span>)}</div>)}
   </div>;
 }
 
 export function topicDescription(item) {
   const [first, second] = item.poles;
   const direction = item.kind === 'a' ? first : item.kind === 'b' ? second : item.direction;
-  const label = directionNames[item.tone];
+  const label = item.short && item.tone === 'open' ? null : directionNames[item.tone];
   return [item.title, first + '或' + second, direction, item.direction !== direction && item.direction,
     direction !== label && label].filter(Boolean).join('，');
 }
@@ -39,7 +39,7 @@ export function TopicMark({ item }) {
 
 export function TopicPoles({ item, preview }) {
   const { kind, poles, direction, tones } = item;
-  const note = kind === 'empty' ? '未答' : !poles.includes(direction) ? direction : '';
+  const note = kind === 'empty' ? '未答' : !poles.includes(direction) ? item.short || direction : '';
   return <>
     {!preview && <h3 className="topic-question">{item.question}</h3>}
     <div className={'topic-poles ' + kind} style={{ '--tone': markers[item.tone].ink }}>
@@ -100,7 +100,7 @@ export default function TopicMap({ groups, reader }) {
     </div>
     <div className="initial-caption">
       {preview ? <div className="topic-preview"><span>{preview.title}</span><DirectionMark tone={preview.tone} />
-        <strong>{preview.kind === 'empty' ? '未答' : preview.direction}</strong></div> : <TopicLegend />}
+        <strong>{preview.kind === 'empty' ? '未答' : preview.direction}</strong></div> : <TopicLegend direct={groups.some(group => group.main)} />}
     </div>
   </div>;
 }

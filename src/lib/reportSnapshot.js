@@ -13,7 +13,7 @@ function publicProfile(survey) {
     topic: round.topic, start: round.start, refs: round.refs, legacyFact: round.legacyFact,
     trail: round.trail.map(row => ({ kind: row.kind, explanation: row.explanation, ...withoutNote(row) })),
   }]));
-  return profile({ version: survey.version, initialIds: survey.initialIds, answers, rounds, attempts: [] });
+  return profile({ version: survey.version, format: survey.format, initialIds: survey.initialIds, answers, rounds, attempts: [] });
 }
 
 function excerpt(match) {
@@ -25,6 +25,7 @@ function fieldExcerpt(field, groups) {
   const [signal] = field.signals;
   if (!signal) return null;
   const group = groups.find(row => row.topic.id === signal.id);
+  if (group.main) return { title: field.title, name: group.topic.title, agreement: group.main.item.statement + ' ' + group.direction };
   return { title: field.title, name: signal.direction, agreement: '支持「' + endorsement(group).item.short + '」' };
 }
 

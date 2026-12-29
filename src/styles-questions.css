@@ -75,6 +75,18 @@
   background: var(--blue-soft);
   border-color: currentColor;
 }
+.survey-direct h1 {
+  display: flex;
+  align-items: center;
+  min-height: 3lh;
+  margin-bottom: 24px;
+  color: var(--ink);
+  font-size: clamp(20px, 3.4vw, 25px);
+  text-wrap: pretty;
+}
+.survey-proposition.survey-direct .survey-options { grid-template-columns: 1fr; }
+.survey-proposition.survey-direct .survey-options button { padding-inline: 34px; text-wrap: balance; }
+.direct-hint { margin: 18px 0 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
 .survey-pressure .question-status { margin-bottom: 10px; }
 .survey-pressure h1 { font-size: clamp(22px, 3.4vw, 28px); line-height: 1.5; text-wrap: pretty; margin-bottom: 24px; }
 .survey-pressure .survey-options { border-top: 1px solid var(--line); }
@@ -107,6 +119,9 @@
   .survey-proposition .survey-scene { min-height: 4lh; }
   .survey-proposition .survey-options { gap: 8px; }
   .survey-proposition .survey-options button { min-height: 56px; }
+  .survey-direct h1 { min-height: 4lh; margin-bottom: 16px; }
+  .survey-proposition.survey-direct .survey-options button { padding-inline: 12px; }
+  .direct-hint { margin-top: 14px; font-size: 13px; }
   .survey-options button { min-height: 50px; font-size: 16px; padding-block: 11px; }
   .survey-shortcut { display: none; }
   .survey-recall { margin-bottom: 18px; padding-left: 12px; font-size: 14px; }

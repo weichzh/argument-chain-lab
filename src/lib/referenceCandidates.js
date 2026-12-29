@@ -65,7 +65,7 @@ export function fit(template, map, survey) {
 
 export function sparseAnswers(groups) {
   const direct = groups.flatMap(group => group.substantive);
-  return direct.filter(row => !decided(row)).length > direct.length / 2;
+  return direct.filter(row => row.item.main ? !row.side : !decided(row)).length > direct.length / 2;
 }
 
 export function overallCandidate(options, groups, challenged) {

@@ -25,6 +25,32 @@ try {
   await question.waitFor();
   const ids = await topicList.locator('option').evaluateAll(options => options.map(option => option.value));
   assert.deepEqual(ids.toSorted(), topics.map(topic => topic.id).sort());
+  assert.equal(await topicList.inputValue(), 'ownership');
+  assert.equal(await routeList.inputValue(), 'main');
+  await click('我拿不准');
+  await click('要分情况决定');
+  await click('企业经营什么业务');
+  assert.equal(await question.textContent(), '城市供水企业应当归谁所有？');
+  await click('由社会共同所有');
+  assert.match(await page.locator('.review-result').textContent(), /初答 · 我拿不准.*城市供水企业应当归谁所有？ 由社会共同所有/s);
+  await click('上一步');
+  await click('由私人所有');
+  assert.match(await page.locator('.review-result').textContent(), /城市供水企业应当归谁所有？ 由私人所有/);
+  await click('上一步');
+  await click('自己说');
+  await page.getByRole('textbox').fill('由本市居民组成合作社持有。');
+  await click('只记录这段话');
+  assert.match(await page.locator('.review-result > p').last().textContent(), /城市供水企业应当归谁所有？ “由本市居民组成合作社持有。”/);
+  await click('重新试答');
+  await click('我拿不准');
+  await click('要分情况决定');
+  await click('两种所有制下的经济效益');
+  await click('我有其他想法');
+  await click('由私人和社会共同持股');
+  assert.match(await page.locator('.review-result').textContent(), /经济效益相同.*由私人和社会共同持股/s);
+  await click('重新试答');
+  await topicList.selectOption('education');
+  await routeList.selectOption('grid');
   const { grid, assumption } = inquiries.get('education');
   for (const [row, answer] of [[grid.first, '支持'], [grid.second, '不支持'], [grid.cross, '不支持'], [grid.control, '支持']]) {
     assert.equal(await question.textContent(), row.question);
@@ -55,9 +81,21 @@ try {
   let items = 0;
   for (const id of ids) {
     await topicList.selectOption(id);
+    const topic = topics.find(topic => topic.id === id);
+    await routeList.selectOption('main');
+    const buttons = page.locator('.survey-options button > span:nth-child(2)');
+    assert.equal(await question.textContent(), topic.main.statement);
+    assert.deepEqual(await buttons.allTextContents(), Object.values(topic.main.options));
+    await fits();
+    await click('我拿不准');
+    const labels = await buttons.allTextContents();
+    assert(topic.main.alternatives.every(label => labels.includes(label)));
+    assert((await page.locator('.survey-recall').textContent()).includes(topic.main.options.a));
+    assert((await page.locator('.survey-recall').textContent()).includes(topic.main.options.b));
+    await fits();
     await page.locator('.review-originals summary').click();
     const original = await page.locator('.review-originals').textContent();
-    for (const item of topics.find(topic => topic.id === id).cases) {
+    for (const item of topic.cases) {
       assert(original.includes(item.statement), item.id);
       items++;
     }
@@ -83,7 +121,7 @@ try {
   assert.deepEqual(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)]), [[], []]);
   assert.deepEqual(requests, [file]);
   assert.deepEqual(errors, []);
-  console.log('本地审阅页验证通过。' + items + ' 道原题，' + entrances + ' 个入口，试答没有写入浏览器存储。');
+  console.log('本地审阅页验证通过。' + ids.length + ' 道初答，' + items + ' 道补答，' + entrances + ' 个情境入口，试答没有写入浏览器存储。');
 } finally {
   await browser.close();
 }

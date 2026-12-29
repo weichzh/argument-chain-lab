@@ -91,7 +91,7 @@ function verifyOrder() {
 }
 
 function verifyPlan(version, sides, expected) {
-  let state = { ...newSurvey(), version };
+  let state = { ...newSurvey('proposition'), version };
   let progress = -1;
   const seen = new Set();
   while (state.phase === 'opening') {

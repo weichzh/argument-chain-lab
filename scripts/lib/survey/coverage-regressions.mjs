@@ -16,13 +16,13 @@ const find = (state, query) => searchReport(reportDocuments(state, profile(state
 
 function response(choices) {
   const answers = Object.fromEntries(Object.entries(choices).map(([id, choice]) => [id, record(choice)]));
-  const state = restoreSurvey({ ...newSurvey(), phase: 'result', answers });
+  const state = restoreSurvey({ ...newSurvey('proposition'), phase: 'result', answers });
   assert.deepEqual(state.answers, answers);
   return state;
 }
 
 function checkEarlyReport() {
-  const first = submit(newSurvey(), 'unsure');
+  const first = submit(newSurvey('proposition'), 'unsure');
   const partial = reduceSurvey(first, { type: 'report' });
   assert.equal(reportGroups(partial, true).filter(group => group.rows.length).length, 1);
   let state = reduceSurvey(partial, { type: 'verify', mode: 'all' });

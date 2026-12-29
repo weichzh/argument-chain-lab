@@ -4,7 +4,7 @@ const choices = ['yes', 'no', 'unsure'].map(choice => ({ choice, note: '' }));
 
 export function forEachAnswerState(topic, inspect) {
   const { cases } = topic;
-  const survey = { ...newSurvey(), phase: 'result' };
+  const survey = { ...newSurvey('proposition'), phase: 'result' };
   const { answers } = survey;
   function visit(index) {
     if (index === cases.length) return inspect(survey);

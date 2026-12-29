@@ -339,7 +339,7 @@ function testWebContinuation() {
 
 function testSurveyContinuation() {
   function profile(choices) {
-    let survey = newSurvey();
+    let survey = newSurvey('proposition');
     while (survey.phase === 'opening') {
       const { id } = currentPrompt(survey);
       survey = reduceSurvey(survey, { type: 'submit', id, choice: choices[id] || 'yes', note: '' });
@@ -355,6 +355,29 @@ function testSurveyContinuation() {
     return surveyExcerpt(survey, topic + (challenge ? '/critique' : ''));
   }
   const fromWeb = record => run(['new', '--web'], record);
+  const first = choice => reduceSurvey(newSurvey(), { type: 'submit', id: 'power.main', choice, note: '' });
+  const initial = choice => reduceSurvey(first(choice), { type: 'report' });
+  const qualified = topicRecord(initial('unsure'), 'power', ['depends', 'factor1', 'b']);
+  const clarification = fromWeb(qualified);
+  assert.equal(clarification.source.quote, '我拿不准');
+  assert.deepEqual(clarification.source.web.original, qualified.answers[0]);
+  assert.equal(clarification.source.web.last.label, qualified.answers[0].options.b);
+  assert.equal(clarification.source.web.prior.kind, 'factor');
+  assert.equal(clarification.move, 'conditional');
+  for (const choices of [['alternative1'], ['leaning', 'b'], ['missing', 'factor2'], ['neither'], ['indifferent']]) {
+    const record = topicRecord(initial('unsure'), 'power', choices);
+    assert.equal(fromWeb(record).source.web.last.label, record.answers.at(-1).label);
+  }
+  const specific = topicRecord(initial('b'), 'power', ['a', 'depends']);
+  assert.equal(fromWeb(specific).source.decision, specific.answers[0].options.b);
+  const independent = reduceSurvey(initial('a'), { type: 'pressure', topic: 'power', inquiry: true });
+  const selected = reduceSurvey(independent, { type: 'submit', id: currentPrompt(independent).id, choice: 'yes', note: '' });
+  const scenes = surveyExcerpt(selected, 'power/inquiry');
+  assert.equal(fromWeb(scenes).source.web.last.kind, 'scenario');
+  const malformed = structuredClone(qualified);
+  malformed.answers[0].label = qualified.answers[0].options.a;
+  run(['new', '--web'], malformed, true);
+  run(['new', '--web'], { ...qualified, answers: qualified.answers.filter(row => row.kind !== 'factor') }, true);
   const freeSpeech = profile({ 'power.1': 'no', 'power.2': 'yes', 'power.3': 'no', 'speech.2': 'no', 'income.2': 'no', 'market.3': 'no' });
   const joint = topicRecord(freeSpeech, 'power', ['a']);
   const task = fromWeb(joint);

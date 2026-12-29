@@ -16,7 +16,7 @@ import {
 import { legacyHash, legacyReport, mixedEconomyReport, recordedInitial, reportFixture, submitChoice } from './lib/survey/report-fixtures.mjs';
 
 const subjectsOf = survey => describeSubjects(profile(survey).groups);
-const reportSubjects = subjectsOf(newSurvey());
+const reportSubjects = subjectsOf(newSurvey('proposition'));
 const sides = id => reportSubjects.find(row => row.id === id).tones;
 assert.deepEqual(sides('market'), ['left', 'right']);
 assert.deepEqual(sides('assembly'), ['liberty', 'authority']);
@@ -84,7 +84,7 @@ for (const [version, data] of [['2.0.1', openings], ['2.1.0', current]]) {
   }
 }
 for (const choice of ['yes', 'no', 'unsure']) {
-  let state = newSurvey();
+  let state = newSurvey('proposition');
   while (currentPrompt(state)) {
     const partial = reduceSurvey(state, { type: 'report' });
     check(reduceSurvey(partial, { type: 'report' }));

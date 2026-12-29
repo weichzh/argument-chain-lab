@@ -68,7 +68,7 @@ function review(topic) {
     const answers = Object.entries(state.answers).map(([key, row]) => key + ' ' + answerLabel(row));
     return { route, answers, tree: follow(state, []) };
   });
-  return { id, title, direct, scenarios, branches, assumption, reasons };
+  return { id, title, main: topic.main, direct, scenarios, branches, assumption, reasons };
 }
 
 function render(node, choices) {
@@ -80,11 +80,15 @@ function render(node, choices) {
   return [prefix + path + '情境 ' + node.scenario, ...render(node.yes, [...choices, 'yes']), ...render(node.no, [...choices, 'no'])];
 }
 
-function format({ id, title, direct, scenarios, branches, assumption }) {
+function format({ id, title, main, direct, scenarios, branches, assumption }) {
   const items = direct.toSorted((x, y) => (x.order || Infinity) - (y.order || Infinity));
   return [
     id + '  ' + title,
-    ...items.map(row => [row.id, row.order ? '初答候选 ' + row.order : '补答', row.direction || '单独记录', row.statement].join('  ')),
+    '初答  ' + main.statement,
+    Object.values(main.options).join(' / '),
+    '追问中的其他主张  ' + main.alternatives.join(' / '),
+    ...main.conditions.map(row => '追问  ' + row.factor + '  ' + row.question),
+    ...items.map(row => [row.id, '补答', row.direction || '单独记录', row.statement].join('  ')),
     ...scenarios.map((text, index) => '情境 ' + (index + 1) + '  ' + text),
     ...branches.flatMap(({ answers, tree }) => [answers.join('，'), ...render(tree, [])]),
     ...assumption ? [assumption.question, ...assumption.checks.map(row => '  ' + row.assumed + ' → ' + row.alternative)] : [],

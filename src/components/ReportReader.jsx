@@ -46,8 +46,8 @@ function Finding({ row }) {
 
 function TestedTopics({ groups, rows, reader }) {
   const displayed = new Set(rows.map(row => row.text));
-  const tested = groups.filter(group => group.trail.length || group.checks.length).map(group => ({
-    id: group.topic.id, subject: group.checks.length ? group.topic.short : roundSubject(group.round) || group.topic.short,
+  const tested = groups.filter(group => group.trail.length || group.checks.length || group.details.length).map(group => ({
+    id: group.topic.id, subject: group.checks.length || group.details.length ? group.topic.short : roundSubject(group.round) || group.topic.short,
     text: additionalSummary(group, displayed),
   })).filter(row => row.text);
   if (!tested.length) return null;
@@ -166,7 +166,7 @@ export default function ReportReader({ reader, survey, position, send, initial, 
         {!field.covered && <p>你还没有回答这个领域的题目。</p>}
       </div>}
       {reference && !searching && <ReportReference position={basis} field={field} rows={rows} reader={reader} />}
-      {chapter && !initial && <TestedTopics groups={groups.filter(group => group.checks.length && domainOf.get(group.topic.id) === page.domain)}
+      {chapter && !initial && <TestedTopics groups={groups.filter(group => (group.checks.length || group.details.length) && domainOf.get(group.topic.id) === page.domain)}
         rows={rows} reader={reader} />}
       {page.kind === 'overall' && <RelatedTopics items={order.related} reader={reader} />}
       {directory && !initial && !searching && <>

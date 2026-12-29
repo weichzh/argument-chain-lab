@@ -25,7 +25,7 @@ function choose(survey, choice, note = '') {
 }
 
 function finishOpening(select) {
-  let survey = newSurvey();
+  let survey = newSurvey('proposition');
   let previous = -1;
   while (survey.phase === 'opening') {
     const prompt = currentPrompt(survey);
@@ -103,7 +103,7 @@ const jointRecords = new Map();
 for (const link of links) {
   const pair = link.pair.map(id => byCase.get(id));
   const topic = pair[0].topic;
-  let state = event(event(newSurvey(), 'report'), 'report');
+  let state = event(event(newSurvey('proposition'), 'report'), 'report');
   state = event(state, 'verify', { mode: 'all' });
   while (state.phase === 'verify' && pair.some(item => !state.answers[item.id])) {
     const item = byCase.get(currentPrompt(state).id);
@@ -180,7 +180,7 @@ for (const { name, core, probe, reason, prerequisite, confirmation } of schools)
   assert(match.agreement[0].evidence.length >= 2, name);
   checkRestore(state);
 }
-const starts = ['yes', 'no', 'unsure'].map(choice => currentPrompt(choose(newSurvey(), choice)).id);
+const starts = ['yes', 'no', 'unsure'].map(choice => currentPrompt(choose(newSurvey('proposition'), choice)).id);
 assert.deepEqual(starts, ['speech.1', 'local.1', 'income.1']);
 const stable = finishOpening(liberal);
 const empty = finishOpening(() => 'unsure');
@@ -295,7 +295,7 @@ assert.deepEqual(progress(needs).inferred.map(item => item.id), remaining);
 assert.equal(progress(needs).direct.length, cases.length - remaining.length);
 assert.equal(needs.attempts.length, 0);
 assert.equal(profile(needs).headline, profile(event(needs, 'report')).headline);
-let partial = newSurvey();
+let partial = newSurvey('proposition');
 for (let i = 0; i < 16; i++) partial = choose(partial, liberal(byCase.get(currentPrompt(partial).id)));
 partial = event(partial, 'report');
 assert.equal(partial.phase, 'initial');
@@ -349,7 +349,7 @@ checkRestore(resumed);
 const uncertainMandate = choose(choose(power, 'unsure'), 'facts');
 assert.equal(currentPrompt(uncertainMandate).kind, 'boundary');
 assert.equal(currentPrompt(uncertainMandate).options.second, probes.mandate.criteria[1]);
-const question = event(choose(newSurvey(), 'yes'), 'report');
+const question = event(choose(newSurvey('proposition'), 'yes'), 'report');
 const single = currentPrompt(event(question, 'pressure', { topic: 'power', challenge: true }));
 assert.match(single.scene, /这个回答/);
 assert.equal(single.options.different, undefined);

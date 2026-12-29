@@ -9,6 +9,7 @@ import { subjectKind, subjectTone } from '../../../src/lib/reportSubjects.js';
 import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey } from '../../../src/lib/surveyState.js';
 import { checkEdge, verifyChoices } from './pressure-transitions.mjs';
 import { inquiryKinds } from '../../../src/lib/surveyInquiries.js';
+import { clarificationKinds } from '../../../src/lib/surveyClarification.js';
 
 const input = (id, choice, note) => ({ type: 'submit', id, choice, note: choice === 'own' ? '我的判断取决于当事人能否退出。' : note });
 
@@ -19,7 +20,7 @@ function* startingPoints(entries) {
     entries.set(link.pair.join('/'), { topic, start: 'conflict', answers });
   }
   for (const [id, { topic, start, answers }] of entries) {
-    const initial = restoreSurvey({ ...newSurvey(), phase: 'result', answers, initialIds: Object.keys(answers) });
+    const initial = restoreSurvey({ ...newSurvey('proposition'), phase: 'result', answers, initialIds: Object.keys(answers) });
     const challenge = start === 'critique';
     const state = reduceSurvey(initial, { type: 'pressure', topic: topic.id, challenge });
     const key = topic.id + (challenge ? '/critique' : '');
@@ -189,7 +190,8 @@ export function verifyPressure(entries) {
       throw Error('追问入口 ' + id + ' ' + JSON.stringify(state.answers), { cause: error });
     }
   }
-  assert.deepEqual([...used].sort(), Object.keys(kindNames).filter(kind => kind !== 'opening' && !Object.hasOwn(inquiryKinds, kind)).sort());
+  const separate = new Set(['opening', ...Object.keys(inquiryKinds), ...Object.keys(clarificationKinds)]);
+  assert.deepEqual([...used].sort(), Object.keys(kindNames).filter(kind => !separate.has(kind)).sort());
   assert.equal(facts.size, [...byTopic.values()].reduce((sum, topic) => sum + Object.keys(topic.missing).length, 0));
   return { ...totals, facts: facts.size, kinds: used.size, decisionPoints: coverage.size };
 }

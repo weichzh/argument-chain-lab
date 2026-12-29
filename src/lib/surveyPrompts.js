@@ -4,8 +4,9 @@ import { previousPrompts } from '../data/survey/previousPrompts.js';
 import { isLegacySurvey, usesInquiries } from './surveyBank.js';
 import { inquiryPrompt } from './inquiryPrompts.js';
 import { startInquiry } from './surveyInquiries.js';
+import { clarificationPrompt, startClarification } from './surveyClarification.js';
 import { comparesAnswers } from './surveyRelations.js';
-import { byCase, byTopic, currentSubjectRows, decided, evidence, linkedCase, pressureBasis, responses, sideFor } from './surveyEvidence.js';
+import { byCase, byTopic, contextEvidence, currentSubjectRows, decided, evidence, linkedCase, pressureBasis, responses, sideFor } from './surveyEvidence.js';
 
 const prompt = (kind, question, options, scene = '') => ({ kind, question, scene, options });
 const uncertainty = { unsure: '我拿不准' };
@@ -14,11 +15,12 @@ const changedKinds = new Set(['role', 'effect', 'cost', 'fact']);
 const reject = { reject: '我不接受这个前提' };
 
 export function casePrompt(item) {
+  if (item.main) return { ...prompt('opening', item.statement, item.options), id: item.id, topic: item.topic, main: true };
   return { ...prompt('opening', '你支持吗？', responses, item.statement), id: item.id, topic: item.topic };
 }
 
 export function startRound(survey, topic, challenge) {
-  const group = evidence(survey, topic, challenge && survey.phase === 'initial');
+  const group = challenge ? evidence(survey, topic, survey.phase === 'initial') : contextEvidence(survey, topic);
   if (!group.rows.length) return null;
   const basis = challenge ? { start: 'critique', refs: group.rows.map(row => row.item.id) } : pressureBasis(survey, group);
   return { topic: topic.id, ...basis, trail: [] };
@@ -27,19 +29,22 @@ export function startRound(survey, topic, challenge) {
 export function roundForKey(survey, key) {
   const [id, kind] = key.split('/');
   const topic = byTopic.get(id);
+  if (kind === 'clarify') return startClarification(survey, topic);
   return kind === 'inquiry' ? startInquiry(survey, topic) : startRound(survey, topic, kind === 'critique');
 }
 
 function critique(round, survey, topic) {
   const answers = Object.fromEntries(round.refs.map(id => [id, survey.answers[id]]));
-  const { direction } = evidence({ answers, version: survey.version }, topic, false);
+  const { direction } = evidence({ answers, version: survey.version, format: survey.format }, topic, false);
   const single = round.refs.length === 1;
-  const scene = direction ? `测试将这些回答概括为「${direction}」。`
+  const main = single && byCase.get(round.refs[0]).main;
+  const scene = main ? `「${topic.main.statement}」你的初答是「${topic.main.options[answers[round.refs[0]].choice]}」。`
+    : direction ? `测试将这些回答概括为「${direction}」。`
     : `测试将${single ? '这个回答' : '这些回答'}归入「${topic.title}」。`;
   return prompt('critique', '你对这项概括有什么意见？', {
     qualify: '漏掉了影响我选择的条件',
     concept: `我对「${direction || topic.title}」的理解不同`,
-    inference: single ? '这一个例子不能说明我的一般立场' : '这些例子不能说明我的一般立场',
+    inference: main ? '这项选择不能概括我的一般立场' : single ? '这一个例子不能说明我的一般立场' : '这些例子不能说明我的一般立场',
     ...(!single && { different: '这些题谈的是不同的问题' }),
     ...open,
   }, scene);
@@ -300,6 +305,13 @@ function nextPrompt(round, survey) {
 }
 
 export function promptAt(round, survey) {
+  if (round.start === 'clarify') {
+    const next = clarificationPrompt(round, survey);
+    if (!next) return null;
+    const choices = [survey.answers[round.refs[0]].choice, ...round.trail.map(row => row.choice)];
+    const id = [round.topic, round.start, next.kind, ...choices].join(':');
+    return { ...next, topic: round.topic, id, scene: '' };
+  }
   const next = round.start === 'inquiry' ? inquiryPrompt(round, survey) : nextPrompt(round, survey);
   if (!next) return null;
   const last = round.trail.at(-1);

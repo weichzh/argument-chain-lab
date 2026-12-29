@@ -1,7 +1,7 @@
 import { domainOf, reportDomains } from '../data/reportDomains.js';
 import { surveyAreas } from '../data/surveyAreas.js';
 import { politicalIdeas } from '../data/surveySchools.js';
-import { byCase, decided, linkedCase, sideIndex } from './surveyEvidence.js';
+import { byCase, decided, directionSummary, linkedCase, sideIndex } from './surveyEvidence.js';
 import { probeResponse, rejectsPremise, withholdsJudgment } from './surveyProbes.js';
 import { directProof, endorsement, jointFinding, reservations, roundProof, quote } from './surveyFindings.js';
 import { supportedAgreement } from './surveySupport.js';
@@ -97,7 +97,7 @@ function agreements(survey, result, groups) {
 }
 
 function focusedIdea(survey, groups) {
-  const eligible = groups.filter(group => group.side && politicalIdeas[group.topic.id]?.[sideIndex(group.side)]);
+  const eligible = groups.filter(group => !group.main && group.side && politicalIdeas[group.topic.id]?.[sideIndex(group.side)]);
   const clear = eligible.filter(group => group.responseStatus !== 'varied');
   const options = clear.length ? clear : eligible;
   const group = options.find(confirmed) || options.find(group => group.status === 'conditional' && group.trail.at(-1)?.choice === 'condition')
@@ -129,7 +129,8 @@ function voluntaryMatch(survey, group, power) {
   if (power.side) {
     const row = endorsement(power);
     const label = survey.initialIds.includes(row.item.id) ? '初答' : '补答';
-    limits.push({ text: '也支持「' + row.item.short + '」', label, evidence: [directProof(row)] });
+    const text = row.item.main ? row.item.short + ' · ' + power.direction : '也支持「' + row.item.short + '」';
+    limits.push({ text, label, evidence: [directProof(row)] });
   }
   const directions = { government: '自愿自治' };
   if (specific) directions.economy = common ? '生产资料共有 · 按需分配' : '私人产权 · 自愿雇佣';
@@ -175,7 +176,7 @@ function signal(ids, map, priority) {
   const group = selectSignal(ids.map(id => map.get(id)), row => row.side, row => priority.includes(row),
     confirmed, row => ['aligned', 'explained'].includes(row.status));
   if (!group) return null;
-  return { id: group.topic.id, direction: group.direction };
+  return { id: group.topic.id, direction: directionSummary(group) };
 }
 
 export function sectionSignal(section, map) {
@@ -203,6 +204,19 @@ function fieldCandidate(local, domain) {
   ]);
 }
 
+function unsettledLabel(seen) {
+  const clarified = seen.filter(group => group.clarified?.label && !['disputed', 'revised'].includes(group.status));
+  if (clarified.length) {
+    const { topic, clarified: first } = clarified[0];
+    if (seen.length === 1) return topic.title + ' · ' + first.label;
+    if (clarified.length === seen.length && clarified.every(group => group.clarified.label === first.label)) {
+      return clarified.length + ' 项' + first.short;
+    }
+    return clarified.length + ' 项有补充说明';
+  }
+  return seen.some(group => ['varied', 'conditional'].includes(group.status)) ? '分情形' : '尚未确定';
+}
+
 function fieldPositions(survey, map, groups, options, challenged) {
   return reportDomains.map(domain => {
     const seen = groups.filter(group => domainFor(group) === domain.id && group.rows.length);
@@ -216,9 +230,8 @@ function fieldPositions(survey, map, groups, options, challenged) {
       .filter(option => option !== selected && option.core.some(group => !selected?.core.includes(group)))
       .map(option => schoolReference(survey, groups, option))
       .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-    const unsettled = seen.some(group => ['varied', 'conditional'].includes(group.status)) ? '分情形' : '尚未确定';
     const tendency = voluntary ? challenged.directions[domain.id] :
-      signals.map(signal => signal.direction).join(' · ') || (seen.length ? unsettled : '未涉及');
+      signals.map(signal => signal.direction).join(' · ') || (seen.length ? unsettledLabel(seen) : '未涉及');
     const summary = match ? tendency + ' · ' + match.name : tendency;
     return {
       id: domain.id, title: domain.title, summary, tendency, match, signals, references, covered: seen.length,

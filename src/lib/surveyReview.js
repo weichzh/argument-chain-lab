@@ -12,7 +12,7 @@ const labels = new Map(reportDomains.flatMap(domain =>
 function directEntry(survey, id) {
   const { topic, statement, short, context } = caseForVersion(id, survey.version);
   return {
-    topic, target: { type: 'edit', id }, answer: answerLabel(survey.answers[id]),
+    topic, target: { type: 'edit', id }, answer: answerLabel(survey.answers[id], byCase.get(id)),
     text: [statement, short, context],
   };
 }

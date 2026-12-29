@@ -2,6 +2,43 @@ import Std
 
 namespace Survey
 
+inductive LocalChoice where
+  | unclear
+  | chose (side : Bool)
+  | other
+  deriving DecidableEq
+
+def directResult (initial : Option Bool) (localChoice : LocalChoice) (disputed noted : Bool) :
+    Option Bool × Option Bool :=
+  match initial with
+  | none => (none, none)
+  | some side =>
+    if disputed then (none, none) else
+      match localChoice with
+      | .unclear => (some side, none)
+      | .other => (none, none)
+      | .chose localSide =>
+        if localSide = side then (some side, if noted then none else some side)
+        else (none, none)
+
+theorem unsure_stays_unassigned (localChoice : LocalChoice) (disputed noted : Bool) :
+    directResult none localChoice disputed noted = (none, none) := by
+  rfl
+
+theorem local_choice_never_reverses (initial : Option Bool) (localChoice : LocalChoice)
+    (disputed noted side : Bool) (shown : (directResult initial localChoice disputed noted).1 = some side) :
+    initial = some side := by
+  cases initial <;> cases disputed <;> cases localChoice <;> simp [directResult] at shown ⊢
+  · exact shown
+  split at shown <;> simp_all
+
+theorem reference_requires_confirmation (initial : Option Bool) (localChoice : LocalChoice)
+    (disputed noted side : Bool) :
+    (directResult initial localChoice disputed noted).2 = some side ↔
+      initial = some side ∧ localChoice = .chose side ∧ disputed = false ∧ noted = false := by
+  cases initial <;> cases disputed <;> cases noted <;> cases localChoice <;> simp [directResult]
+  all_goals split <;> grind
+
 structure Stage where
   id : Nat
   progress : Nat
@@ -225,6 +262,18 @@ end Survey
 open Survey
 
 def main (args : List String) : IO Unit := do
+  let code := fun (side : Option Bool) => match side with
+    | none => "-"
+    | some true => "a"
+    | some false => "b"
+  let examples : List LocalChoice := [.unclear, .chose true, .chose false, .other]
+  let direct := [some true, some false, none].flatMap fun initial =>
+    examples.flatMap fun localChoice =>
+      (List.range 4).map fun n =>
+        let result := directResult initial localChoice (n.testBit 0) (n.testBit 1)
+        code result.1 ++ code result.2
+  let topicCount := (args[1]? >>= String.toNat?).getD 1
+  IO.println ("direct " ++ String.join (List.replicate topicCount (String.join direct)))
   for shape in [0, 1, 2] do
     let rows := (List.range (4 ^ 6)).map fun n =>
       let answer := fun i => n / (4 ^ i) % 4

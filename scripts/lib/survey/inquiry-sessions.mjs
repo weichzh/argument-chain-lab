@@ -55,7 +55,7 @@ function verifyChanges() {
 }
 
 function opening(choose, version) {
-  let survey = { ...newSurvey(), version };
+  let survey = { ...newSurvey('proposition'), version };
   while (survey.phase === 'opening') survey = submit(survey, choose(byCase.get(currentPrompt(survey).id)));
   assert.equal(survey.phase, 'initial');
   assert.equal(progress(survey).covered, topics.length);
@@ -76,7 +76,7 @@ function verifyCoverage() {
     const initialIds = topic.cases.slice(0, 2).map(item => item.id);
     const answers = Object.fromEntries(initialIds.map((id, i) => [id, { choice: probe.choices[i], note: '' }]));
     for (const version of ['2.1.0', '2.2.0', newSurvey().version]) {
-      const source = restoreSurvey({ ...newSurvey(), version, phase: 'result', initialIds, answers });
+      const source = restoreSurvey({ ...newSurvey('proposition'), version, phase: 'result', initialIds, answers });
       const survey = reload(reduceSurvey(source, { type: 'pressure', topic: topic.id }));
       const prompt = currentPrompt(survey);
       const expected = version === newSurvey().version ? probe : probe.previous;
@@ -275,7 +275,7 @@ function verifyMixedAnswers() {
   const entries = Object.entries(answers).map(([id, choice]) => [id, { choice, note: '' }]);
   for (const ordering of [entries, entries.toReversed()]) {
     const initial = restoreSurvey({
-      ...newSurvey(), phase: 'result', answers: Object.fromEntries(ordering), initialIds: ordering.map(([id]) => id),
+      ...newSurvey('proposition'), phase: 'result', answers: Object.fromEntries(ordering), initialIds: ordering.map(([id]) => id),
     });
     const round = startInquiry(initial, privacy);
     assert.equal(inquiryRoute(round, initial), 'mixed');
@@ -333,7 +333,7 @@ function verifyNewEvidence() {
     const side = known[0].side;
     const prior = Object.fromEntries(known.map(item => [item.id, { choice: item.side === side ? 'yes' : 'no', note: '' }]));
     const answers = { ...prior, [missing.id]: { choice: 'unsure', note: '' } };
-    const base = restoreSurvey({ ...newSurvey(), phase: 'result', answers, initialIds: Object.keys(answers) });
+    const base = restoreSurvey({ ...newSurvey('proposition'), phase: 'result', answers, initialIds: Object.keys(answers) });
     const pending = reduceSurvey(base, { type: 'pressure', topic: id, inquiry: true });
     const confirmed = reload(apply(pending, ['yes', 'yes', 'applies']));
     assert(reportGroup(confirmed, topic, false).principle, id);

@@ -1,6 +1,7 @@
 import { probeFor, probes } from './surveyProbes.js';
-import { availableCase, byCase, byTopic, caseForVersion, cases, links, primaryTopics, topics, transferable, usesInquiries } from './surveyBank.js';
-import { inquiryKey, inquiryPoles } from './surveyInquiries.js';
+import { availableCase, byCase, byTopic, caseForVersion, cases, isDirect, links, mainQuestions, primaryTopics, topics, transferable, usesInquiries } from './surveyBank.js';
+import { inquiryKey, inquiryPoles, startInquiry } from './surveyInquiries.js';
+import { pendingClarifications } from './surveyClarification.js';
 import { selectPressure } from './surveyAgenda.js';
 import { hasDirection } from './referencePolicy.js';
 import { comparableCases, comparisonPair, decided, evidenceSources, sideFor } from './surveyRelations.js';
@@ -14,15 +15,17 @@ export const responses = { yes: '支持', no: '不支持', unsure: '我拿不准
 export { decided, sideFor };
 export const answered = answer => Boolean(answer && answer.choice !== 'skip');
 export const otherLabels = { own: '自己的说法', skip: '先到这里' };
-export const answerLabel = row => responses[row.choice] || otherLabels[row.choice];
+export const answerLabel = (row, item = row.item) => item?.options?.[row.choice] || responses[row.choice] || otherLabels[row.choice];
 export const sideIndex = side => side === 'a' ? 0 : 1;
+export const directionSummary = group => group.main?.item.directions[group.side] || group.direction;
 
 function collectEvidence(survey, topic, initial, historical) {
   const items = initial ? openingItems(survey, topic) : topic.cases;
   const rows = items.filter(item => answered(survey.answers[item.id]))
     .map(item => ({
       item: item.previousStatement ? caseForVersion(item.id, survey.version) : item,
-      ...survey.answers[item.id], side: item.detail && !historical ? null : sideFor(item, survey.answers[item.id]),
+      ...survey.answers[item.id], side: (item.detail && !historical) || (isDirect(survey) && survey.answers[item.id].choice === 'no')
+        ? null : sideFor(item, survey.answers[item.id]),
     }));
   const { substantive, pressureRows } = historical ? { substantive: rows, pressureRows: rows } : evidenceSources(rows);
   const clear = substantive.filter(row => row.side);
@@ -41,7 +44,21 @@ function collectEvidence(survey, topic, initial, historical) {
   return { topic, rows, substantive, clear, poles, direction, side, status, comparison, uncertain, pressureRows };
 }
 
-export const evidence = (survey, topic, initial) => collectEvidence(survey, topic, initial, false);
+export const contextEvidence = (survey, topic) => collectEvidence(survey, topic, false, false);
+export function evidence(survey, topic, initial) {
+  if (!isDirect(survey)) return collectEvidence(survey, topic, initial, false);
+  const item = topic.main;
+  const answer = survey.answers[item.id];
+  const rows = initial ? [] : contextEvidence(survey, topic).rows;
+  const main = answer && { item, ...answer, side: sideFor(item, answer) };
+  if (main) rows.unshift(main);
+  const substantive = rows.filter(row => !row.item.detail);
+  const clear = substantive.filter(row => row.side);
+  const side = main?.side || null;
+  const poles = [item.options.a, item.options.b];
+  const status = side ? 'aligned' : rows.length ? 'open' : 'sparse';
+  return { topic, main, question: item.statement, rows, substantive, clear, poles, direction: side && item.options[side], side, status };
+}
 export const historicalEvidence = (survey, topic) => collectEvidence(survey, topic, false, true);
 
 export function matchedLink(survey, topic) {
@@ -93,20 +110,27 @@ export function pressureBasis(survey, group) {
   if (uncertain) return { start: 'unclear', refs: [uncertain.item.id] };
   const link = matchedLink(survey, topic);
   if (link) return { start: 'conflict', refs: link.pair };
-  if (!refs.includes(topic.cases[0].id)) return { start: 'scope', refs: [refs[0]] };
+  if (!refs.includes(topic.cases[0].id) || (isDirect(survey) && survey.answers[refs[0]].choice === 'no')) {
+    return { start: 'scope', refs: [refs[0]] };
+  }
   return { start: roleFirstTopics.has(topic.id) ? 'role' : 'reason', refs: [refs[0]] };
 }
 
 export function pressureKeys(survey) {
+  const pending = pendingClarifications(survey);
+  if (pending.length) return pending.slice(0, 5);
   const order = new Set([...survey.initialIds, ...Object.keys(survey.answers)].map(id => byCase.get(id).topic));
-  const groups = new Map([...order].map(id => [id, evidence(survey, byTopic.get(id), false)]));
+  const groups = new Map([...order].map(id => [id, contextEvidence(survey, byTopic.get(id))]));
   const starts = new Map();
   for (const group of groups.values()) {
     const id = group.topic.id;
     if (!group.rows.length || survey.rounds[id] || survey.rounds[inquiryKey(id)] || survey.rounds[id + '/critique']) continue;
     starts.set(id, pressureBasis(survey, group).start);
   }
-  return selectPressure(survey, groups, starts);
+  const plan = selectPressure(survey, groups, starts);
+  if (plan.length || !isDirect(survey)) return plan;
+  return [...order].filter(id => !survey.rounds[inquiryKey(id)] && !survey.rounds[id + '/critique']
+    && startInquiry(survey, byTopic.get(id))).slice(0, 4).map(inquiryKey);
 }
 
 export const planPressure = survey => pressureKeys(survey).map(key => key.split('/')[0]);
@@ -120,6 +144,7 @@ export const attemptCurrent = (survey, attempt) => [...attempt.basis, { id: atte
   });
 
 export function inferenceBlocked(survey, topic) {
+  if (isDirect(survey) && survey.answers[topic.main.id]?.choice === 'unsure') return true;
   if (survey.attempts.some(entry => byCase.get(entry.id).topic === topic.id && discrepancy(entry))) return true;
   return Object.values(survey.rounds).some(round => {
     const response = round.trail[0]?.choice;
@@ -127,6 +152,7 @@ export function inferenceBlocked(survey, topic) {
     if (authorityTopics.has(topic.id) && round.trail.some(row => row.kind === 'association' && row.choice === 'voluntary')) return true;
     if (!round.refs.some(id => byCase.get(id).topic === topic.id)) return false;
     if (round.start === 'inquiry') return round.trail.some(answered);
+    if (round.start === 'clarify') return round.trail.some(row => answered(row) && (row.note || row.choice !== survey.answers[round.refs[0]].choice));
     if (round.start === 'critique' && round.trail.some(answered)) return true;
     if (round.trail.some(row => [
       'own', 'reject', 'exception', 'incomparable', 'independent', 'unsure', 'undecided', 'open', 'different', 'qualify', 'neither',
@@ -148,8 +174,10 @@ export function inferenceBlocked(survey, topic) {
 function prediction(survey, item, historical) {
   if ((!historical && item.detail) || !availableCase(item, survey.version) || !item.context || item.index < 2 || answered(survey.answers[item.id])) return null;
   const topic = byTopic.get(item.topic);
-  const { status, clear, side } = collectEvidence(survey, topic, false, historical);
+  const { status, clear, side, substantive } = collectEvidence(survey, topic, false, historical);
   if (!side || status !== 'aligned' || inferenceBlocked(survey, topic)) return null;
+  if (isDirect(survey) && survey.answers[topic.main.id] && survey.answers[topic.main.id].choice !== side) return null;
+  if (isDirect(survey) && substantive.some(row => row.choice === 'no' && row.item.side === side && comparableCases(item, row.item))) return null;
   const comparable = clear.filter(row => historical
     ? item.legacyContext === row.item.legacyContext : comparableCases(item, row.item));
   if (comparable.length < 2 || !comparable.some(row => row.choice === 'yes')) return null;
@@ -163,7 +191,7 @@ export const predict = (survey, item) => prediction(survey, item, false);
 export const previousPrediction = (survey, item) => prediction(survey, item, true);
 
 export function progress(survey) {
-  const direct = cases.filter(item => answered(survey.answers[item.id]));
+  const direct = (isDirect(survey) ? [...mainQuestions, ...cases] : cases).filter(item => answered(survey.answers[item.id]));
   const inferred = transferable.filter(item => predict(survey, item));
   const groups = topics.map(topic => evidence(survey, topic, false));
   const rounds = Object.values(survey.rounds).filter(round => round.trail.some(answered));

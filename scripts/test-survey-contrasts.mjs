@@ -26,7 +26,7 @@ function answer(state, choice, note = '') {
   return next;
 }
 function replay(opening, version) {
-  let state = restoreSurvey({ ...newSurvey(), version });
+  let state = restoreSurvey({ ...newSurvey('proposition'), version });
   for (const code of opening) state = answer(state, { Y: 'yes', N: 'no', '?': 'unsure' }[code]);
   assert.equal(state.phase, 'initial');
   return reduceSurvey(state, { type: 'report' });
@@ -223,7 +223,7 @@ assert.equal(profile(greenJobs).fields.find(row => row.id === 'government').matc
 assert.equal(profile(greenJobs).overall, null);
 for (const id of ['records.3', 'records.4', 'records.6', 'records.7']) assert.equal(predict(surveys.audit, byCase.get(id)), null);
 assert.equal(predict(surveys.audit, byCase.get('records.8')).expected, 'yes');
-let peace = newSurvey();
+let peace = newSurvey('proposition');
 while (peace.phase === 'opening') {
   const { id } = currentPrompt(peace);
   const item = byCase.get(id);
@@ -456,7 +456,7 @@ assert.equal(summary(waterOnly, 'power'), summary(irrigation, 'power'));
 assert(surveyText(waterOnly).includes(speechBan));
 const divided = { 'power.1': 'yes', 'power.2': 'no', 'power.3': 'no', 'welfare.1': 'yes', 'welfare.2': 'no' };
 const partial = restoreSurvey({
-  ...newSurvey(), phase: 'result', initialIds: Object.keys(divided),
+  ...newSurvey('proposition'), phase: 'result', initialIds: Object.keys(divided),
   answers: Object.fromEntries(Object.entries(divided).map(([id, choice]) => [id, { choice, note: '' }])),
 });
 assert.equal(profile(partial).headline, '基本生活保障');

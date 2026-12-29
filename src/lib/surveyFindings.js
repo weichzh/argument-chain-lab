@@ -22,7 +22,8 @@ export const followUpProof = row => ({
   answer: recordedAnswer(row),
   note: row.choice === 'own' ? '' : row.note,
 });
-export const endorsement = group => group.rows.find(row => row.choice === 'yes' && row.side === group.side);
+export const endorsement = group => group.main?.side && group.main.side === group.side ? group.main
+  : group.rows.find(row => row.choice === 'yes' && row.side === group.side);
 export const concreteCondition = row => row?.kind === 'boundary'
   && ['first', 'second', 'factor', 'additional', 'impact', 'avoid'].includes(row.choice);
 export const quote = value => '“' + value + '”';
@@ -231,7 +232,7 @@ export function reservations(survey, { core, supports, reservations, school }, g
   }
   for (const group of reservations) {
     const row = endorsement(group);
-    findings.push({ label: '取舍', text: '也支持「' + row.item.short + '」', evidence: [directProof(row)] });
+    findings.push({ label: '取舍', text: row.item.main ? row.item.short + ' · ' + answerLabel(row) : '也支持「' + row.item.short + '」', evidence: [directProof(row)] });
   }
   for (const group of relevant) {
     const exception = group.rows.find(row => row.side && row.side !== group.side);

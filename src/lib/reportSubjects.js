@@ -16,6 +16,9 @@ for (const { directions, topics } of directionPairs) {
 export const subjectKind = group => group.rows.length ? group.side || 'open' : 'empty';
 
 export function directionTone(id, direction) {
+  const { options, directions } = byTopic.get(id).main;
+  if (direction === options.a || direction === directions.a) return readings.get(id).tones[0];
+  if (direction === options.b || direction === directions.b) return readings.get(id).tones[1];
   const index = inquiryPoles(id).indexOf(direction);
   return readings.get(id).tones[index < 0 ? byTopic.get(id).poles.indexOf(direction) : index];
 }
@@ -29,10 +32,11 @@ export function subjectView(group, label) {
   const last = trail.at(-1)?.choice;
   const resolution = resolutions[last];
   const kind = subjectKind(group);
-  const direction = !['disputed', 'revised'].includes(status) && group.effect !== 'changed' && resolution ? resolution : tendency(group);
+  const direction = !group.main && !['disputed', 'revised'].includes(status) && group.effect !== 'changed' && resolution ? resolution : tendency(group);
   return {
     id: topic.id, title: topic.title, label, poles: group.poles, status, kind, direction,
-    tone: subjectTone(group), ...readings.get(topic.id),
+    tone: subjectTone(group), ...readings.get(topic.id), ...(group.question && { question: group.question }),
+    ...(group.clarified?.label === direction && { short: group.clarified.short }),
   };
 }
 

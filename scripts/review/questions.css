@@ -25,6 +25,7 @@
 .review-originals p span { display: flex; justify-content: space-between; margin-bottom: 3px; }
 .review-originals b, .review-result details b { color: var(--blue); display: block; }
 .review-trial { min-width: 0; scroll-margin-top: 8px; }
+.review-trial .survey-direct .question-status { display: none; }
 .review-result h1 { font-size: 28px; line-height: 1.5; margin: 12px 0 18px; }
 .review-result > p { white-space: pre-line; font-size: 18px; line-height: 1.8; }
 .review-result .survey-main { margin-top: 24px; }

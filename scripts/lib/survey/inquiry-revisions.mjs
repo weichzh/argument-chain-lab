@@ -80,7 +80,7 @@ function verifyIndividualEdits() {
 }
 
 function verifyPausedEdits() {
-  let initial = newSurvey();
+  let initial = newSurvey('proposition');
   while (initial.phase === 'opening') initial = submit(initial, 'yes');
   let state = resume(initial);
   while (!state.run.index) state = submit(state, Object.keys(currentPrompt(state).options)[0]);
@@ -114,7 +114,7 @@ function verifyOtherUnderstanding() {
       answers[item.id] = { choice: item.side === side ? 'yes' : 'no', note: '' };
     }
   }
-  const state = roundTrip({ ...newSurvey(), phase: 'result', answers, initialIds: Object.keys(answers) });
+  const state = roundTrip({ ...newSurvey('proposition'), phase: 'result', answers, initialIds: Object.keys(answers) });
   assert.equal(profile(state).overall.name, '古典自由主义');
   const check = ['yes', 'yes'].reduce(submit, start(state, 'speech'));
   for (const note of ['', '我理解广场由居民共同管理']) {

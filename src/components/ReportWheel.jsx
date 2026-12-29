@@ -101,14 +101,14 @@ export default function ReportWheel({ groups, focus, select, highlight, onEviden
         }}>
         {current ? <><span>{preview ? preview.label : current.label}</span>
           <strong className={preview && preview.direction.length > 5 ? 'wheel-direction' : undefined}>
-            {preview ? preview.direction : covered(current.items) + ' / ' + current.items.length}
+            {preview ? preview.short || preview.direction : covered(current.items) + ' / ' + current.items.length}
           </strong></> :
           <><strong>{answered} / {groups.length}</strong><span>{focus ? '看全部' : counts ? '看分组' : '议题覆盖'}</span></>}
       </button>
     </div>
     <figcaption>
       {pinned ? <WheelTopics section={pinned} item={item} choose={choose} onEvidence={onEvidence} />
-        : preview ? <TopicPoles item={preview} preview /> : <TopicLegend />}
+        : preview ? <TopicPoles item={preview} preview /> : <TopicLegend direct={groups.some(group => group.main)} />}
     </figcaption>
   </figure>;
 }

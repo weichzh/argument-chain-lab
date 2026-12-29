@@ -7,7 +7,8 @@ import { blindCheckSize, corrections, firstMissing, noteLimit } from '../lib/sur
 import { attemptTitle, profile, reportGroups } from '../lib/surveyReport.js';
 import { shareChoices } from '../lib/reportSnapshot.js';
 import { comparableCases } from '../lib/surveyRelations.js';
-import { caseForVersion } from '../lib/surveyBank.js';
+import { caseForVersion, isDirect } from '../lib/surveyBank.js';
+import { pendingClarifications } from '../lib/surveyClarification.js';
 import { useReportReader } from '../hooks/useReportReader.js';
 import { ReportFooter, ReportSheet } from './ReportDetails.jsx';
 import ReportComposition from './ReportComposition.jsx';
@@ -115,16 +116,21 @@ function Checks({ survey, send, stats }) {
 
 function InitialReport({ survey, send, canStart }) {
   const partial = firstMissing(survey);
+  const direct = isDirect(survey);
+  const pending = pendingClarifications(survey);
+  const uncertain = pending.filter(key => survey.answers[byTopic.get(key.split('/')[0]).main.id].choice === 'unsure').length;
   const groups = useMemo(() => reportGroups(survey, true), [survey]);
   const reader = useReportReader(survey);
-  return <article className="survey-report initial-report">
+  return <article className="survey-report initial-report" data-direct={direct || undefined}>
     <div className="report-primary">
       <TopicMap groups={groups} reader={reader} />
       {!groups.some(group => group.rows.length) && <p>完成初答后，这里会显示你的倾向。</p>}
       {send && <div className="survey-actions report-start">
+        {direct && !!uncertain && <p className="pending-hint">有 {uncertain} 题选了“我拿不准”，可以在追问中说明。</p>}
         {partial ? <button type="button" className="survey-main" onClick={() => send({ type: 'opening' })}>继续初答<ArrowRight size={18}/></button>
-          : canStart && <button type="button" className="survey-main" onClick={() => send({ type: 'pressure' })}>
-            {survey.run ? '继续压力测试' : '开始压力测试'}<ArrowRight size={18} /></button>}
+          : null}
+        {canStart && (!partial || direct) && <button type="button" className={partial ? 'survey-link' : 'survey-main'} onClick={() => send({ type: 'pressure' })}>
+          {pressureLabel(survey)}<ArrowRight size={18} /></button>}
         <button type="button" className="survey-link" onClick={() => send({ type: 'report' })}>{Object.keys(survey.rounds).length ? '回到最终报告' : '先看结果'}</button>
       </div>}
     </div>
@@ -132,12 +138,16 @@ function InitialReport({ survey, send, canStart }) {
   </article>;
 }
 
+function pressureLabel(survey) {
+  if (isDirect(survey)) return survey.run || Object.keys(survey.rounds).length ? '继续追问' : '开始追问';
+  return survey.run ? '继续压力测试' : '开始压力测试';
+}
+
 function nextActions(survey, stats, canStart) {
   const { check, run } = survey;
   let next;
   if (firstMissing(survey)) next = { type: 'opening', label: '继续初答' };
-  else if (run) next = { type: 'pressure', label: '继续压力测试' };
-  else if (canStart && !stats.examined) next = { type: 'pressure', label: '开始压力测试' };
+  else if (run || (canStart && (!stats.examined || pendingClarifications(survey).length))) next = { type: 'pressure', label: pressureLabel(survey) };
   if (check) return {
     primary: { type: 'resumeCheck', label: check.mode === 'blind' ? '继续核对' : '继续补答' },
     secondary: next,
@@ -163,7 +173,7 @@ function FinalReport({ survey, canStart, send, onSkill, onMethod, restart, onLoc
   const checkTitle = send && stats.missing.length ? '核对与补答' : survey.attempts.length ? '核对记录' : '';
   const continuation = primary && <button type="button" className="survey-main" onClick={() => send({ type: primary.type })}>
     {primary.label}<ArrowRight size={17} /></button>;
-  return <article className="survey-report final-report">
+  return <article className="survey-report final-report" data-direct={isDirect(survey) || undefined}>
     <ReportComposition position={position} cards={cards}
       survey={readOnly ? null : survey} continuation={continuation} reader={reader} onLocal={onLocal}>
       {reader.page && <ReportReader reader={reader} survey={survey} position={position} send={send}

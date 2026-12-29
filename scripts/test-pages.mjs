@@ -10,7 +10,7 @@ import jsQR from 'jsqr';
 import { chromium } from 'playwright';
 import { legacyHash, legacyReport, reportFixture } from './lib/survey/report-fixtures.mjs';
 import { decodeReport, encodeReport, publicReport } from '../src/lib/reportSnapshot.js';
-import { surveyVersion } from '../src/lib/surveyBank.js';
+import { byTopic, directFormat, surveyVersion } from '../src/lib/surveyBank.js';
 
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 const files = unzipSync(await readFile('.tmp/argument-chain-lab-' + version + '-pages.zip'));
@@ -139,9 +139,15 @@ async function verifyPages(browser, site) {
 }
 
 async function verifyReading(page, site) {
-  await click(page, '支持');
+  const first = byTopic.get('power').main;
+  assert.equal(await page.locator('#survey-prompt').innerText(), first.statement);
+  assert.deepEqual(await page.locator('.survey-options button > span:nth-child(2)').allTextContents(), Object.values(first.options));
+  await click(page, first.options.a);
   await click(page, '回到首页');
-  assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).survey.version, key), release.modelVersion);
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).survey, key);
+  assert.equal(saved.version, release.modelVersion);
+  assert.equal(saved.format, directFormat);
+  assert.equal(saved.answers[first.id].choice, 'a');
   await click(page, '访谈 Skill');
   const zip = page.waitForEvent('download');
   await page.getByRole('link', { name: '下载访谈 Skill' }).click();
@@ -158,8 +164,7 @@ async function verifyReading(page, site) {
   assert.match(await page.locator('h2#method-comparison').innerText(), /两种理由/);
   await click(page, '回到首页');
   await click(page, '继续测试');
-  await page.locator('#survey-scene').waitFor();
-  assert.match(await page.locator('#survey-scene').innerText(), /一场演讲/);
+  assert.equal(await page.locator('#survey-prompt').innerText(), byTopic.get('local').main.statement);
   assert.equal(page.url(), site);
 }
 

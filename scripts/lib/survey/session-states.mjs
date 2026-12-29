@@ -89,7 +89,7 @@ function checkPausedRounds() {
     if (first === second) continue;
     const ids = [first + '.1', first + '.2', second + '.1', second + '.2', 'speech.1'];
     const answers = Object.fromEntries(ids.map(id => [id, { choice: 'no', note: '' }]));
-    const base = restoreSurvey({ ...newSurvey(), phase: 'result', initialIds: ids, answers });
+    const base = restoreSurvey({ ...newSurvey('proposition'), phase: 'result', initialIds: ids, answers });
     const start = reduceSurvey(base, { type: 'pressure' });
     const original = currentPrompt(start).topic;
     assert(consentTopics.has(original));
@@ -120,7 +120,7 @@ function checkPausedRounds() {
 export function verifySessions() {
   const totals = { questions: 0, locks: 0, edits: 0, indirect: 0, reveals: 0, interleavings: checkPausedRounds() };
   for (const side of ['a', 'b']) {
-    let state = verify(pause(newSurvey()), 'all');
+    let state = verify(pause(newSurvey('proposition')), 'all');
     const tested = new Set();
     while (state.phase === 'verify') {
       const item = byCase.get(currentPrompt(state).id);
@@ -144,7 +144,7 @@ export function verifySessions() {
       if (tested.has(item.topic)) continue;
       tested.add(item.topic);
       const answers = Object.fromEntries(Object.entries(previous.answers).filter(([id]) => byCase.get(id).topic === item.topic));
-      const single = restoreSurvey({ ...newSurvey(), phase: 'result', answers });
+      const single = restoreSurvey({ ...newSurvey('proposition'), phase: 'result', answers });
       checkBlind(verify(single, 'blind'), totals);
     }
     assert.equal(state.phase, 'result');

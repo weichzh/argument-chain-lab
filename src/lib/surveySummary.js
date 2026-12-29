@@ -124,8 +124,23 @@ function inquirySummary({ checks, principle }) {
   return null;
 }
 
+function clarificationSummary({ details }) {
+  if (!details?.length) return null;
+  const parts = [];
+  for (const [index, row] of details.entries()) {
+    const text = row.choice === 'own' ? quote(row.note) : row.options[row.choice];
+    if (row.kind === 'specific') parts.push(row.question + (details[index + 1]?.kind === 'specificView' ? '' : ' ' + text));
+    else if (row.choice === 'own') parts.push(text);
+    else if (row.kind === 'factor') parts.push('考虑的条件 · ' + text);
+    else if (row.kind === 'leaning' && row.choice !== 'unsure') parts.push('较倾向「' + text + '」，但有保留');
+    else if (row.choice !== 'leaning' || !['a', 'b'].includes(details.at(-1).choice)) parts.push(text);
+    if (row.note && row.choice !== 'own') parts.push(quote(row.note));
+  }
+  return parts.join('\n');
+}
+
 function summaryLines(group) {
-  return [conditionFinding(group), inquirySummary(group), originalSummary(group)].filter(Boolean);
+  return [clarificationSummary(group), conditionFinding(group), inquirySummary(group), originalSummary(group)].filter(Boolean);
 }
 
 export function pressureSummary(group) {

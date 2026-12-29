@@ -3,13 +3,14 @@ import { recordedAnswer } from './surveyFindings.js';
 import { kindNames } from './surveyReport.js';
 import { corrections, roundRows } from './surveyState.js';
 import { inquiryKey } from './surveyInquiries.js';
+import { clarificationKey } from './surveyClarification.js';
 
 function answerRows(survey, group, initial) {
   const rows = group.rows.map(({ item, ...row }) => {
     const check = !initial && survey.attempts.find(entry => entry.id === item.id && attemptCurrent(survey, entry));
     const notes = [row.note, corrections[check?.correction], check?.note].filter(Boolean);
-    const label = item.detail ? item.context + ' · 单独记录' : null;
-    return { id: item.id, label, short: item.short, text: item.statement, choice: answerLabel(row), notes };
+    const label = item.main ? '初答' : item.detail ? item.context + ' · 单独记录' : null;
+    return { id: item.id, main: item.main, label, short: item.short, text: item.statement, choice: answerLabel(row, item), notes };
   });
   return rows;
 }
@@ -27,7 +28,7 @@ function followUps(survey, key) {
 
 export function topicAnswers(survey, group, initial) {
   const id = group.topic.id;
-  const keys = initial ? [id + '/critique'] : [id, inquiryKey(id), id + '/critique'];
+  const keys = initial ? [id + '/critique'] : [clarificationKey(id), id, inquiryKey(id), id + '/critique'];
   const rounds = keys.filter(key => survey.rounds[key]).map(key => followUps(survey, key));
   return { rows: answerRows(survey, group, initial), rounds };
 }

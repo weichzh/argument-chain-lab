@@ -1,7 +1,7 @@
 import { test, expect } from 'playwright/test';
 import { readFile } from 'node:fs/promises';
 import { byCase, byTopic } from '../src/lib/surveyBank.js';
-import { currentPrompt, reduceSurvey } from '../src/lib/surveyState.js';
+import { currentPrompt, newSurvey, reduceSurvey } from '../src/lib/surveyState.js';
 import { predict } from '../src/lib/surveyEvidence.js';
 import { profile } from '../src/lib/surveyReport.js';
 import { schools, referenceKinds } from '../src/data/surveySchools.js';
@@ -52,7 +52,7 @@ test('正文先论证、再给访谈步骤与工具，问答集中在末节', as
   await page.keyboard.press('Escape');
   await click(page, '开始测试');
   expect(new URL(page.url()).hash).toBe('');
-  await expect(page.locator('#survey-scene')).toHaveText(byCase.get('power.1').statement);
+  await expect(page.locator('#survey-prompt')).toHaveText(byTopic.get('power').main.statement);
 });
 
 test('方法论参照目录采用实际的核心主张、区分条件和阅读资料，查阅不改变答卷', async ({ page }) => {
@@ -123,9 +123,13 @@ test('示例按真实初答分支追问，推测可被撤回，两个流派按�
   expect((await progress(page)).survey).toBeNull();
 });
 
-test('演讲禁令案例可以从初答进入，实际追问只核对决定权与做法', async ({ page }) => {
+test('原情境答卷的演讲禁令案例继续核对决定权与做法', async ({ page }) => {
   await page.goto('/');
-  await click(page, '开始测试');
+  await page.locator('.survey-homepage').waitFor();
+  await page.evaluate(({ key, survey }) => {
+    localStorage.setItem(key, JSON.stringify({ storageVersion: 10, view: 'survey', survey }));
+  }, { key: STORAGE_KEY, survey: newSurvey('proposition') });
+  await page.reload();
   await click(page, '支持');
   await click(page, '支持');
   await click(page, '先看结果');

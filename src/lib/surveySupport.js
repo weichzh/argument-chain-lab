@@ -1,10 +1,17 @@
 import { byCase, caseForVersion } from './surveyBank.js';
+import { directionSummary } from './surveyEvidence.js';
 import { directProof, endorsement, roundProof } from './surveyFindings.js';
 import { probes } from './surveyProbes.js';
 import { supportsClaim } from './referencePolicy.js';
 
 export function expressed(group, side) {
   if (!group) return false;
+  if (group.main) return supportsClaim({
+    sameDirection: group.side === side,
+    endorsed: group.main.choice === side,
+    corroborated: Boolean(group.clarified?.confirmed),
+    withdrawn: !['aligned', 'explained'].includes(group.status) || group.clear.some(row => row.side !== side),
+  });
   const same = group.clear.filter(row => row.side === side);
   return supportsClaim({
     sameDirection: group.side === side,
@@ -47,6 +54,7 @@ export function supportedAgreement(survey, result, groups, tested, distinction) 
       roundProof(survey, group.round, group.trail).forEach(add);
     }
     add(directProof(endorsement(group)));
+    if (group.clarified?.confirmed) roundProof(survey, group.clarification, group.details).forEach(add);
     if (topic === 'power' && group.side === 'b') {
       for (const row of group.rows.filter(row => ['power.1', 'power.2'].includes(row.item.id))) add(directProof(row));
     }
@@ -55,6 +63,10 @@ export function supportedAgreement(survey, result, groups, tested, distinction) 
     add(directProof({ item: caseForVersion(id, survey.version), ...survey.answers[id] }));
   }
   if (distinction) add(directProof(endorsement(distinction)));
+  if (core.every(group => group.main)) {
+    const text = core.map(directionSummary).join('，');
+    return { text, evidence: [...proof.values()] };
+  }
   for (const detail of school.details || []) {
     const evidence = detailEvidence(detail, map);
     if (!evidence) continue;

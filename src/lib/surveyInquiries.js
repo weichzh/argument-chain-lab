@@ -5,7 +5,7 @@ import markets from '../data/survey/inquiries/markets.json' with { type: 'json' 
 import distribution from '../data/survey/inquiries/distribution.json' with { type: 'json' };
 import international from '../data/survey/inquiries/international.json' with { type: 'json' };
 import future from '../data/survey/inquiries/future.json' with { type: 'json' };
-import { byCase, usesInquiries } from './surveyBank.js';
+import { byCase, isDirect, usesInquiries } from './surveyBank.js';
 import { decided, sideFor } from './surveyRelations.js';
 
 export const inquirySections = { government, rights, society, markets, distribution, international, future };
@@ -40,13 +40,18 @@ export function routeForEvidence(count, endorsed, sideA, sideB, grid) {
 
 export function startInquiry(survey, topic) {
   if (!usesInquiries(survey.version) || !inquiries.has(topic.id)) return null;
-  const refs = topic.cases.filter(item => !item.detail && decided(survey.answers[item.id])).map(item => item.id);
+  const refs = topic.cases.filter(item => !item.detail && decided(survey.answers[item.id])
+    && (!isDirect(survey) || survey.answers[item.id].choice === 'yes')).map(item => item.id);
+  if (isDirect(survey) && refs.length < 2 && sideFor(topic.main, survey.answers[topic.main.id])) {
+    return { topic: topic.id, start: 'inquiry', refs: [topic.main.id], trail: [] };
+  }
   const round = { topic: topic.id, start: 'inquiry', refs, trail: [] };
   return inquiryRoute(round, survey) ? round : null;
 }
 
 export function inquiryRoute(round, survey) {
   const { refs, topic } = round;
+  if (refs.length === 1 && byCase.get(refs[0]).main) return sideFor(byCase.get(refs[0]), survey.answers[refs[0]]);
   const endorsed = refs.some(id => survey.answers[id].choice === 'yes');
   const sides = new Set(refs.map(id => sideFor(byCase.get(id), survey.answers[id])));
   return routeForEvidence(refs.length, endorsed, sides.has('a'), sides.has('b'), Boolean(inquiries.get(topic).grid));
@@ -58,6 +63,7 @@ export function retainsInquiry(before, after, hadAssumption, hasAssumption) {
 
 export function inquiryStillApplies(round, survey, topic) {
   const current = startInquiry(survey, topic);
+  if (byCase.get(round.refs[0]).main) return Boolean(sideFor(topic.main, survey.answers[topic.main.id]));
   const ref = inquiries.get(topic.id).assumption?.ref;
   return retainsInquiry(inquiryRoute(round, survey), current && inquiryRoute(current, survey),
     round.refs.includes(ref), Boolean(current?.refs.includes(ref)));

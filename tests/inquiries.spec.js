@@ -12,7 +12,7 @@ const step = (survey, choice) => submitInquiry(survey, choice, '');
 const saved = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)).survey, STORAGE_KEY);
 
 function opening(choose) {
-  let survey = newSurvey();
+  let survey = newSurvey('proposition');
   while (survey.phase === 'opening') survey = step(survey, choose(byCase.get(currentPrompt(survey).id)));
   return survey;
 }
@@ -48,7 +48,7 @@ test.afterEach(async ({ page }) => {
 
 test('旧存档的题干在续答、改答和检索时与作答当天一致', async ({ page }) => {
   const item = byCase.get('tuition.2');
-  let old = { ...newSurvey(), version: '2.2.0' };
+  let old = { ...newSurvey('proposition'), version: '2.2.0' };
   while (currentPrompt(old).id !== item.id) old = step(old, 'unsure');
   await open(page, old, 360);
   await expect(page.locator('#survey-scene')).toHaveText(item.previousStatement);

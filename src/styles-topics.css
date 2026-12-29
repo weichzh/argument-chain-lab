@@ -26,6 +26,13 @@
 .topic-domain h2 button > span:first-child { font-weight: 600; }
 .topic-domain h2 svg { flex: none; color: var(--muted); }
 .topic-domain h2 .field-signals { font-weight: 400; color: var(--ink-soft); margin-left: auto; }
+.survey-report[data-direct] .topic-domain h2 button > span:first-child { flex: none; }
+.survey-report[data-direct] .field-title { white-space: nowrap; }
+.survey-report[data-direct] .field-signals { min-width: 0; }
+.survey-report[data-direct] .field-signals span { max-width: 100%; white-space: normal; text-wrap: balance; }
+.initial-report[data-direct] .field-signals { display: grid; text-align: right; line-height: 1.55; }
+.initial-report[data-direct] .field-signals span + span::before { display: none; }
+.survey-report[data-direct] .related-topics .topic-direction { flex: 0 1 60%; }
 .domain-unsure { font-size: 14px; color: var(--muted); margin-left: auto; }
 .domain-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .topic-strip .topic-select { width: 100%; justify-content: center; padding: 0; }
@@ -35,6 +42,8 @@
 .topic-preview .direction-mark { margin-left: 10px; }
 .initial-report .report-start { justify-content: center; gap: 24px; padding: 14px 0 max(18px,env(safe-area-inset-bottom)); }
 .initial-report .report-start .survey-link { color: var(--ink-soft); }
+.report-start .pending-hint { flex-basis: 100%; margin: 0; text-align: center; font-size: 14px; color: var(--ink-soft); }
+.initial-report .report-start:has(.pending-hint) { row-gap: 8px; }
 .initial-report button { scroll-margin-block: 86px; }
 .report-legend {
   display: flex;
@@ -115,6 +124,10 @@
   .report-legend { gap: 2px 16px; }
   .topic-poles { gap: 5px; font-size: 14px; }
   .topic-poles > :is(:first-child,:last-child) { gap: 4px; }
+}
+@media (max-width: 370px) {
+  .initial-report[data-direct] .topic-domain h2 button { gap: 6px; }
+  .initial-report[data-direct] .topic-domain h2 .field-signals { font-size: 13px; }
 }
 @media (max-height: 700px) {
   .survey-wide:has(.initial-report) { margin-top: 2px; }

@@ -3,9 +3,38 @@ import { cases, topics, surveyVersion } from '../../../src/lib/surveyBank.js';
 import { sequence } from '../../../src/lib/surveySequence.js';
 import { coveragePlan } from '../../../src/lib/surveySchedule.js';
 import { comparableCases, evidenceSources, relationKind } from '../../../src/lib/surveyRelations.js';
+import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey } from '../../../src/lib/surveyState.js';
+import { reportGroup } from '../../../src/lib/surveyReport.js';
+import { expressed } from '../../../src/lib/surveySupport.js';
+import { submitChoice } from './report-fixtures.mjs';
 
 const choices = [null, 'yes', 'no', 'unsure'];
 const encoded = { difference: 'd', parallel: 'p' };
+
+function directResult(topic, choice, local, flags) {
+  const answers = { [topic.main.id]: { choice, note: '' } };
+  const initial = restoreSurvey({ ...newSurvey(), phase: 'initial', answers });
+  const begin = { type: 'pressure', topic: topic.id };
+  let survey = reduceSurvey(initial, begin);
+  if (choice === 'unsure') {
+    survey = submitChoice(survey, 'depends', '');
+    survey = submitChoice(survey, 'factor1', '');
+  }
+  survey = submitChoice(survey, local, flags & 2 ? '只限于这个例子。' : '');
+  if (local === 'different') survey = submitChoice(survey, 'alternative1', '');
+  if (currentPrompt(survey)?.kind === 'relation') survey = submitChoice(survey, 'depends', '');
+  if (flags & 1) survey = submitChoice(reduceSurvey(survey, { ...begin, challenge: true }), 'qualify', '');
+  const group = reportGroup(survey, topic, false);
+  const supported = ['a', 'b'].filter(side => expressed(group, side));
+  return (group.side || '-') + (supported.join('') || '-');
+}
+
+function verifyDirectModel(compare) {
+  const rows = topics.flatMap(topic => ['a', 'b', 'unsure'].flatMap(initial =>
+    ['unsure', 'a', 'b', 'different'].flatMap(local =>
+      [0, 1, 2, 3].map(flags => directResult(topic, initial, local, flags)))));
+  compare('direct', rows.join(''), rows.length);
+}
 
 function verifySequence(topic, table) {
   const rows = topic.openingCases;
@@ -34,6 +63,7 @@ function verifySequence(topic, table) {
 }
 
 export function verifyCoverageModel(model, compare, maxCases) {
+  verifyDirectModel(compare);
   const routes = [0, 1, 2].map(shape => {
     const name = 'sequence' + shape;
     const table = model.get(name);

@@ -74,14 +74,15 @@ function QuestionProgress({ survey, prompt }) {
     </p>;
   }
   if (phase === 'pressure') return <p className="survey-count">
-    {run.keys.length > 1 ? <span><span className="phase-name">压力测试 · </span>第 {run.index + 1} / {run.keys.length} 组</span> : '压力测试'}
+    {run.keys.length > 1 ? <span><span className="phase-name">{round.start === 'clarify' ? '追问' : '压力测试'} · </span>第 {run.index + 1} / {run.keys.length} 组</span>
+      : round.start === 'clarify' ? '追问' : '压力测试'}
     <span title={kindNames[prompt.kind]}>{subject || byTopic.get(prompt.topic).title}</span>
   </p>;
   const { completed, total } = openingPlan(survey);
   const covered = new Set(survey.initialIds.map(id => byCase.get(id).topic)).size;
   const percent = Math.min(99, Math.round(completed * 100 / total));
   return <>
-    <p className="survey-count">初答 · 第 {survey.initialIds.length + 1} 题
+    <p className="survey-count">初答 · 第 {survey.initialIds.length + 1}{prompt.main && ' / ' + total} 题
       <span>{percent}%</span>
     </p>
     <progress aria-label="初答进度" value={completed} max={total} title={'已涉及 ' + covered + ' 个议题'}
@@ -103,6 +104,19 @@ function PreviousChoices({ survey, prompt }) {
   if (usesInquiries(survey.version) && (Object.hasOwn(probes, prompt.kind) || prompt.kind === 'conflict')) return null;
   const earlier = roundRows(survey, round).slice(0, survey.edit?.index ?? round.trail.length);
   const last = earlier.at(-1);
+  if (round.start === 'clarify') {
+    const item = byCase.get(round.refs[0]);
+    const initial = survey.answers[item.id];
+    const choices = Object.values(item.options).slice(0, 2);
+    return <div className="survey-recall">
+      <div><p>{item.statement}</p>
+        {['clarify', 'specificView'].includes(prompt.kind) && <p>{choices.join('　/　')}</p>}
+        <b>初答 · {answerLabel(initial, item)}</b>
+      </div>
+      {last?.kind === 'specificView' && <p>{earlier.at(-2).question}</p>}
+      {last && <Recall row={last} />}
+    </div>;
+  }
   if (round.start === 'inquiry') {
     if (prompt.kind === 'hesitation') return <div className="survey-recall"><Recall row={last} /></div>;
     if (prompt.original) return <div className="survey-recall">
@@ -122,7 +136,7 @@ function PreviousChoices({ survey, prompt }) {
   const refs = changed ? round.refs.slice(0, 1) : round.refs;
   const initial = refs.map(id => {
     const item = caseForVersion(id, survey.version);
-    const label = answerLabel(survey.answers[id]);
+    const label = answerLabel(survey.answers[id], item);
     if (changed) return <div key={id}><p>{item.statement}</p><b>初答 · {label}</b></div>;
     return <details key={id}><summary><b>{label}</b>　{item.short}</summary><p>{item.statement}</p></details>;
   });
@@ -180,7 +194,9 @@ export default function SurveyQuestion({ survey, prompt, send, inSheet, remember
     return () => globalThis.removeEventListener('keydown', handle);
   });
 
-  return <section className={pressure ? 'survey-question survey-pressure' : 'survey-question survey-proposition'} aria-labelledby={prefix + '-prompt'} aria-describedby={prompt.scene ? prefix + '-scene' : undefined} tabIndex={-1}>
+  const style = pressure ? 'survey-pressure' : prompt.main ? 'survey-proposition survey-direct' : 'survey-proposition';
+  const description = prompt.main ? prefix + '-hint' : prompt.scene ? prefix + '-scene' : undefined;
+  return <section className={'survey-question ' + style} aria-labelledby={prefix + '-prompt'} aria-describedby={description} tabIndex={-1}>
     {!inSheet && <div className="question-status">
       {back}<QuestionProgress survey={survey} prompt={prompt} />
     </div>}
@@ -194,11 +210,14 @@ export default function SurveyQuestion({ survey, prompt, send, inSheet, remember
         {prompt.previous?.choice === choice && <Check size={17} aria-label="上次选择"/>}
       </button>)}
     </div>
+    {prompt.main && <p className="direct-hint" id={prefix + '-hint'}>
+      完全认同哪一项，就选哪一项。其他情况都选“我拿不准”，追问时可以再说明。
+    </p>}
     {pressure && <div className="survey-extras">
       <button type="button" className="survey-link" onClick={() => {
         setWriting(!writing);
         if (!writing) requestAnimationFrame(() => textarea.current?.focus());
-      }} aria-expanded={writing}><PencilLine size={15} />{writing ? '收起补充' : note ? '查看补充' : '自己说'}</button>
+      }} aria-expanded={writing}><PencilLine size={15} />{writing ? '收起补充' : note ? '查看补充' : prompt.kind === 'factor' ? '说明其他条件' : '自己说'}</button>
       <button type="button" className="survey-link" onClick={() => choose('skip')}>{prompt.stopLabel || '先到这里'}</button>
     </div>}
     {pressure && writing && <div className="survey-write">

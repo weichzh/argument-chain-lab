@@ -1,5 +1,5 @@
 import { surveyAreas } from '../data/surveyAreas.js';
-import { byTopic, isLegacySurvey, openingFor } from './surveyBank.js';
+import { byTopic, isDirect, isLegacySurvey, openingFor } from './surveyBank.js';
 import { decided, sideFor } from './surveyRelations.js';
 
 const areaByTopic = new Map(surveyAreas.map(area => [area.base, area]));
@@ -12,7 +12,8 @@ export function topicOrder(answers) {
     const area = areaByTopic.get(id);
     order.push(area);
     remaining.delete(id);
-    const first = byTopic.get(id).cases[0];
+    const topic = byTopic.get(id);
+    const first = answers[topic.main.id] ? topic.main : topic.cases[0];
     const next = area.next[sideFor(first, answers[first.id]) || 'unsure'];
     id = remaining.has(next) ? next : remaining.values().next().value;
   }
@@ -55,6 +56,7 @@ export function sequence(answers, id, version) {
 }
 
 export function openingItems(survey, topic) {
+  if (isDirect(survey)) return survey.answers[topic.main.id] ? [topic.main] : [];
   const recorded = topic.cases.filter(item => survey.initialIds.includes(item.id));
   if (isLegacySurvey(survey.version)) return recorded;
   const answers = Object.fromEntries(recorded.map(({ id }) => [id, survey.answers[id]]));

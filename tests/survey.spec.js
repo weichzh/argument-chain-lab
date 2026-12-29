@@ -27,6 +27,11 @@ async function download(page, action) {
 
 async function begin(page) {
   await page.goto('/');
+  await page.locator('.survey-homepage').waitFor();
+  await page.evaluate(({ key, survey }) => {
+    localStorage.setItem(key, JSON.stringify({ storageVersion: 10, view: 'landing', survey }));
+  }, { key, survey: newSurvey('proposition') });
+  await page.reload();
   await expect(page.locator('main button')).toHaveText(['开始测试', '访谈 Skill', '完整方法论']);
   await click(page, '开始测试');
   await expect(page.locator('.survey-question')).toBeFocused();
@@ -123,8 +128,8 @@ test('不能继续的历史答卷单独下载，重新答题和刷新均不混�
   expect(archived[key].survey).toEqual(previous);
   await page.keyboard.press('Escape');
   await click(page, '开始测试');
-  await expect(page.locator('#survey-scene')).toHaveText(byCase.get('power.1').statement);
-  await click(page, '不支持');
+  await expect(page.locator('#survey-prompt')).toHaveText(byTopic.get('power').main.statement);
+  await click(page, byTopic.get('power').main.options.b);
   await page.reload();
   await click(page, '本地数据');
   const after = JSON.parse(await download(page, () => click(page, '下载归档记录')));
@@ -132,7 +137,7 @@ test('不能继续的历史答卷单独下载，重新答题和刷新均不混�
   const updated = JSON.parse(await download(page, () => click(page, '下载本地进度')));
   expect(Object.keys(updated.progress).sort()).toEqual(['storageVersion', 'survey', 'view']);
   expect(updated.progress.survey.version).toBe(surveyVersion);
-  expect(updated.progress.survey.answers['power.1'].choice).toBe('no');
+  expect(updated.progress.survey.answers['power.main'].choice).toBe('b');
 });
 
 test('只有一道原答时允许质疑归类，追问范围按原题展示', async ({ page }) => {
@@ -210,7 +215,7 @@ test('追问保留完整判断对象，跨议题同时显示决定权和做法',
 
 async function recordedOpening(page, sequence, version = '2.0.1', additional = {}) {
   await begin(page);
-  let prior = restoreSurvey({ ...newSurvey(), version });
+  let prior = restoreSurvey({ ...newSurvey('proposition'), version });
   for (const code of sequence) {
     const { id } = currentPrompt(prior);
     prior = reduceSurvey(prior, { type: 'submit', id, choice: { Y: 'yes', N: 'no', '?': 'unsure' }[code], note: '' });
@@ -833,7 +838,7 @@ test('320px · 全程拿不准可以停下，也可以连续补答全部题目',
 });
 
 test('有依据的推测在补答后可逐条回看，返回同一滚动位置', async ({ page }) => {
-  let state = newSurvey();
+  let state = newSurvey('proposition');
   const submit = () => {
     const { id } = currentPrompt(state);
     const choice = byCase.get(id).side === 'a' ? 'yes' : 'no';

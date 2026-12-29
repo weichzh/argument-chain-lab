@@ -64,6 +64,12 @@ SCENARIOS = {"scenario", "contrast", "cross", "control"}
 INQUIRY_DECISIONS = SCENARIOS | {"given"}
 SURVEY_DECISIONS = {"opening", "conflict", "swap", "effect", "role", "cost", "fact", "cooperation"} | PROBES | INQUIRY_DECISIONS
 SURVEY_OPTIONS = {
+    "clarify": {"alternative1", "alternative2", "alternative3", "depends", "leaning", "indifferent", "neither", "missing", "undecided"},
+    "leaning": {"a", "b", "unsure"},
+    "factor": {"factor1", "factor2", "open"},
+    "specific": {"a", "b", "different", "unsure"},
+    "specificView": {"alternative1", "alternative2", "alternative3", "indifferent", "neither"},
+    "relation": {"exception", "depends", "separate", "revise", "open"},
     "assumption": {"assumeA", "assumeB", "neutral", "forgotten", "other"},
     "interpret": {"applies", "limited", "mismatch", "separate", "independent", "incomparable", "open"},
     "unresolved": {"independent", "separate", "exception", "incomparable", "open"},
@@ -107,6 +113,12 @@ SURVEY_CLOSURES = {
 }
 SURVEY_TESTED = {
     **TESTED,
+    "clarify": "uncertainty",
+    "leaning": "scope",
+    "factor": "boundary",
+    "specific": "alternative",
+    "specificView": "scope",
+    "relation": "difference",
     "contrast": "contrast",
     "cross": "alternative",
     "control": "effect",
@@ -155,8 +167,10 @@ SURVEY_FOLLOW = {
 
 
 def validate_answer(row, survey=False):
-    fields(row, ANSWERS)
-    check(row.keys() == ANSWERS, "本题的回答字段不完整。")
+    direct = survey and isinstance(row, dict) and row.get("kind") == "opening" and "options" in row
+    keys = ANSWERS | {"options"} if direct else ANSWERS
+    fields(row, keys)
+    check(row.keys() == keys, "本题的回答字段不完整。")
     for key, limit in (
         ("topic", 48),
         ("kind", 20),
@@ -175,6 +189,14 @@ def validate_answer(row, survey=False):
     check(kind in decisions or kind in options, "无法识别网页中的题目。")
     allowed = {"yes", "no", "unsure"}
     if survey:
+        if direct:
+            labels = row["options"]
+            check(isinstance(labels, dict) and labels.keys() == {"a", "b", "unsure"}, "初答需要两项主张和我拿不准。")
+            for label in labels.values():
+                text(label, 80)
+            check(labels["unsure"] == "我拿不准" and len(set(labels.values())) == 3, "初答选项无效。")
+            check(choice in labels and row["label"] == labels[choice] and not row["note"], "初答选择与文字不符。")
+            return
         if kind == "opening":
             check(
                 choice in allowed and not row["note"],
@@ -321,6 +343,16 @@ def survey_move(openings, trail):
         return "interpretation"
     if choice == "unsure":
         return "after_evidence" if kind in {"fact", "given"} else "uncertainty"
+    if kind == "clarify":
+        if choice == "missing":
+            return "missing_fact"
+        return "boundary" if choice == "depends" else "own_reason"
+    if kind == "factor":
+        return "evidence"
+    if kind == "specific":
+        return "difference" if original["choice"] in {"a", "b"} and choice != original["choice"] else "conditional"
+    if kind in {"relation", "leaning", "specificView"}:
+        return "boundary"
     if kind in SCENARIOS:
         return "conditional" if kind == "scenario" else "common"
     if kind == "assumption":
@@ -393,17 +425,18 @@ def inquiry_follow(prior):
 
 
 def validate_inquiry(openings, trail):
+    direct = len(openings) == 1 and "options" in openings[0] and openings[0]["choice"] in {"a", "b"}
     check(
-        len(openings) >= 2 and all(row["choice"] in {"yes", "no"} for row in openings)
-        and any(row["choice"] == "yes" for row in openings),
-        "情境判断需要至少两项明确的原答，并且至少有一项获得支持。",
+        direct or (len(openings) >= 2 and all(row["choice"] in {"yes", "no"} for row in openings)
+        and any(row["choice"] == "yes" for row in openings)),
+        "情境判断需要明确选中的主张，或至少两项明确且有一项获得支持的情境原答。",
     )
     seen = {row["situation"] for row in openings}
     for index, row in enumerate(trail):
         if index:
             check(row["kind"] in inquiry_follow(trail[:index]), "情境判断次序无效。")
         if row["kind"] == "assumption":
-            check(row["situation"] == openings[0]["situation"], "缺少核对假设的原题。")
+            check(not direct and row["situation"] == openings[0]["situation"], "缺少核对假设的原题。")
         if row["kind"] == "given":
             prefix = openings[0]["situation"] + "这次假定"
             situation = row["situation"]
@@ -418,6 +451,27 @@ def validate_inquiry(openings, trail):
         if row["choice"] in {"yes", "no", "unsure", "applies"}:
             labels = {"yes": "支持", "no": "不支持", "unsure": "我拿不准", "applies": "能，我也会用它判断类似的事"}
             check(row["label"] == labels[row["choice"]], "情境选择与文字不符。")
+
+
+def validate_clarification(original, trail):
+    start = original["choice"]
+    expected = "clarify" if start == "unsure" else "specific"
+    for row in trail:
+        kind, choice = row["kind"], row["choice"]
+        check(kind == expected, "初答追问顺序无效。")
+        expected = None
+        if kind == "clarify" and choice in {"missing", "depends", "leaning"}:
+            expected = "leaning" if choice == "leaning" else "factor"
+        if kind == "factor" and choice in {"factor1", "factor2"}:
+            expected = "specific"
+        if kind in {"specific", "leaning"} and choice in {"a", "b"}:
+            check(row["label"] == original["options"][choice], "追问选择与文字不符。")
+        if kind == "specific" and choice == "different":
+            expected = "specificView"
+        changed = kind == "specific" and choice != start and choice in {"a", "b"}
+        other = kind == "specificView" and choice not in {"own", "skip"}
+        if start != "unsure" and (changed or other):
+            expected = "relation"
 
 
 def from_survey(session, data):
@@ -455,6 +509,9 @@ def from_survey(session, data):
     )
     if inquiry:
         validate_inquiry(openings, trail)
+    elif trail and "options" in openings[0] and trail[0]["kind"] != "critique":
+        check(count == 1, "请一次只接续一个初答议题。")
+        validate_clarification(openings[0], trail)
     elif trail:
         first = trail[0]["kind"]
         check(

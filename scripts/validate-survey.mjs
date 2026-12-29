@@ -103,7 +103,7 @@ function verifyPairs(topic) {
       for (const left of choices) for (const right of choices) {
         const observations = [[first, left], [second, right]];
         const answers = Object.fromEntries(observations.map(([item, choice]) => [item.id, { choice, note: '' }]));
-        const survey = restoreSurvey({ ...newSurvey(), phase: 'result', answers });
+        const survey = restoreSurvey({ ...newSurvey('proposition'), phase: 'result', answers });
         const positive = observations.find(([, choice]) => choice === 'yes')?.[0];
         for (const item of topic.cases.slice(2)) {
           const expected = positive && !item.detail && !answers[item.id] && observations.every(([other, choice]) =>
@@ -124,7 +124,7 @@ function verifyPairs(topic) {
 
 function verifySchool(school) {
   const { name, core, probe, reason } = school;
-  let state = newSurvey();
+  let state = newSurvey('proposition');
   while (state.phase === 'opening') {
     const item = byCase.get(currentPrompt(state).id);
     const side = core[item.topic];
@@ -192,7 +192,7 @@ function verifyFieldReference({ name, core, field, requires }) {
     if (item.id === requires) return answer(state, 'yes');
     return answer(state, !side || item.index >= 2 ? 'unsure' : item.side === side ? 'yes' : 'no');
   };
-  let state = newSurvey();
+  let state = newSurvey('proposition');
   while (state.phase === 'opening') state = respond(state);
   state = reduceSurvey(reduceSurvey(state, { type: 'report' }), { type: 'verify', mode: 'all' });
   while (state.phase === 'verify') state = respond(state);

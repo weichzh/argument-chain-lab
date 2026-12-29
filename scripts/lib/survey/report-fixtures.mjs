@@ -11,7 +11,7 @@ export function submitChoice(survey, choice, note) {
 }
 
 export function recordedInitial(sequence, version) {
-  let state = restoreSurvey({ ...newSurvey(), version });
+  let state = restoreSurvey({ ...newSurvey('proposition'), version });
   for (const code of sequence) state = submitChoice(state, { Y: 'yes', N: 'no', '?': 'unsure' }[code], '');
   assert.equal(state.phase, 'initial');
   return state;
@@ -25,7 +25,7 @@ export function marketAndLabourReport() {
     if (!side) return submitChoice(state, 'unsure', '');
     return submitChoice(state, item.detail || side === item.side ? 'yes' : 'no', '');
   };
-  let state = newSurvey();
+  let state = newSurvey('proposition');
   while (state.phase === 'opening') state = answer(state);
   assert.equal(state.phase, 'initial');
   assert.equal(state.initialIds.length, topics.length * 2);

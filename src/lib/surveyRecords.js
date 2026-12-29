@@ -3,9 +3,10 @@ import {
 } from './surveyEvidence.js';
 import { casePrompt, promptAt, roundForKey, roundPrompt } from './surveyPrompts.js';
 import { firstMissing } from './surveySchedule.js';
-import { availableCase, isLegacySurvey, openingFor, surveyVersions, usesInquiries } from './surveyBank.js';
+import { availableCase, directFormat, isDirect, isLegacySurvey, openingFor, surveyVersions, usesInquiries } from './surveyBank.js';
 import { comparableCases } from './surveyRelations.js';
 import { inquiryKinds, inquiryStillApplies } from './surveyInquiries.js';
+import { clarificationKinds } from './surveyClarification.js';
 
 export const noteLimit = 1000;
 export const corrections = {
@@ -16,8 +17,8 @@ export const corrections = {
   other: '另有原因',
 };
 
-export const newSurvey = () => ({
-  version: surveyVersion, format: 'proposition', phase: 'opening', initialIds: [], answers: {}, rounds: {}, attempts: [],
+export const newSurvey = (format = directFormat) => ({
+  version: surveyVersion, format, phase: 'opening', initialIds: [], answers: {}, rounds: {}, attempts: [],
   run: null, check: null, edit: null,
 });
 
@@ -31,14 +32,15 @@ export function validAnswer(prompt, input) {
   if (choice === 'skip' && note) return null;
   if (!['own', 'skip'].includes(choice) && !Object.hasOwn(prompt.options, choice)) return null;
   const answer = { choice, note };
-  if (Object.hasOwn(inquiryKinds, prompt.kind)) answer.promptId = prompt.id;
+  if (Object.hasOwn(inquiryKinds, prompt.kind) || Object.hasOwn(clarificationKinds, prompt.kind)) answer.promptId = prompt.id;
   if (prompt.kind === 'interpret') answer.explanation = prompt.scene;
   return answer;
 }
 
 const unique = (ids, allowed) => Array.isArray(ids) && ids.length > 0 && new Set(ids).size === ids.length && ids.every(allowed);
-const validKey = (key, version) => typeof key === 'string' && byTopic.has(key.replace(/\/(?:critique|inquiry)$/, ''))
-  && (!key.endsWith('/inquiry') || usesInquiries(version));
+const validKey = (key, survey) => typeof key === 'string' && byTopic.has(key.replace(/\/(?:critique|inquiry|clarify)$/, ''))
+  && (!key.endsWith('/inquiry') || usesInquiries(survey.version)) && (!key.endsWith('/clarify') || isDirect(survey));
+const acceptsCase = (survey, item) => item && (!item.main || isDirect(survey)) && availableCase(item, survey.version);
 const validIndex = (list, index) => Number.isInteger(index) && index >= 0 && index < list.length;
 
 export function orderedRounds(rounds, order) {
@@ -57,7 +59,7 @@ export function orderedRounds(rounds, order) {
 }
 
 function restoreRound(survey, key, saved) {
-  if (!validKey(key, survey.version) || !Array.isArray(saved?.trail)) return null;
+  if (!validKey(key, survey) || !Array.isArray(saved?.trail)) return null;
   const [topicId, kind] = key.split('/');
   const topic = byTopic.get(topicId);
   if (!unique(saved.refs, id => byCase.has(id) && answered(survey.answers[id]))) return null;
@@ -73,7 +75,7 @@ function restoreRound(survey, key, saved) {
   for (const row of saved.trail) {
     const prompt = promptAt(round, survey);
     const entry = validAnswer(prompt, row);
-    if (kind === 'inquiry' && (!entry || row.kind !== prompt.kind || row.promptId !== entry.promptId
+    if (['inquiry', 'clarify'].includes(kind) && (!entry || row.kind !== prompt.kind || row.promptId !== entry.promptId
       || row.explanation !== entry.explanation)) break;
     if (!entry || row.kind !== prompt.kind) return null;
     round.trail.push({ ...entry, kind: prompt.kind });
@@ -108,7 +110,8 @@ function restoreAttempt(value, version) {
 }
 
 function restoreCheck(survey, check) {
-  if (!['needs', 'all', 'blind'].includes(check?.mode) || !unique(check.ids, id => byCase.has(id) && availableCase(byCase.get(id), survey.version))) return null;
+  if (!['needs', 'all', 'blind'].includes(check?.mode) || !unique(check.ids, id => byCase.has(id)
+    && !byCase.get(id).main && availableCase(byCase.get(id), survey.version))) return null;
   if (!validIndex(check.ids, check.index)) return null;
   const { ids, index, mode } = check;
   const id = ids[index];
@@ -130,7 +133,7 @@ function restoreCheck(survey, check) {
 }
 
 export function restoreRun(survey, run) {
-  if (!unique(run?.keys, key => validKey(key, survey.version)) || !validIndex(run.keys, run.index)) return null;
+  if (!unique(run?.keys, key => validKey(key, survey)) || !validIndex(run.keys, run.index)) return null;
   const round = survey.rounds[run.keys[run.index]];
   if (!round || !roundPrompt(round, survey)) return null;
   return { keys: run.keys, index: run.index };
@@ -145,25 +148,32 @@ export function scheduleRound(run, key) {
   return { ...run, keys: [...keys, key], index: run.index - Number(position >= 0) };
 }
 
+function openingIds(survey, saved) {
+  const answeredIds = Object.keys(survey.answers);
+  const recorded = Array.isArray(saved) ? saved : answeredIds;
+  if (isDirect(survey)) {
+    return [...new Set([...recorded, ...answeredIds].filter(id => byCase.get(id)?.main && survey.answers[id]))];
+  }
+  return [...new Set(recorded.filter(id => {
+    const item = byCase.get(id);
+    if (!item || !survey.answers[id]) return false;
+    const opening = openingFor(byTopic.get(item.topic), survey.version);
+    return (Array.isArray(saved) ? opening : opening.slice(0, 3)).includes(item);
+  }))];
+}
+
 export function readSurvey(raw) {
   if (!surveyVersions.includes(raw?.version)) return null;
-  if (raw.format !== 'proposition' || !raw.answers || typeof raw.answers !== 'object') return null;
-  const survey = { ...newSurvey(), version: raw.version };
+  if (raw.format !== 'proposition' && !(isDirect(raw) && usesInquiries(raw.version))) return null;
+  if (!raw.answers || typeof raw.answers !== 'object') return null;
+  const survey = { ...newSurvey(raw.format), version: raw.version };
   for (const id of Object.keys(raw.answers)) {
     const item = byCase.get(id);
-    if (!item || !availableCase(item, raw.version)) continue;
+    if (!acceptsCase(survey, item)) continue;
     const entry = validAnswer(casePrompt(item), raw.answers[item.id]);
     if (entry) survey.answers[item.id] = entry;
   }
-  const ids = Array.isArray(raw.initialIds) ? raw.initialIds : Object.keys(survey.answers).filter(id => {
-    const item = byCase.get(id);
-    return openingFor(byTopic.get(item.topic), survey.version).slice(0, 3).includes(item);
-  });
-  survey.initialIds = [...new Set(ids.filter(id => {
-    const item = byCase.get(id);
-    if (!item || !survey.answers[id]) return false;
-    return openingFor(byTopic.get(item.topic), survey.version).includes(item);
-  }))];
+  survey.initialIds = openingIds(survey, raw.initialIds);
   const superseded = [];
   for (const [key, saved] of Object.entries(raw.rounds || {})) {
     const round = restoreRound(survey, key, saved);
@@ -183,10 +193,10 @@ export function readSurvey(raw) {
   if (Array.isArray(raw.history)) {
     const history = [];
     for (const entry of raw.history) {
-      if (!validKey(entry?.key, survey.version) || !Array.isArray(entry.round?.refs)) continue;
+      if (!validKey(entry?.key, survey) || !Array.isArray(entry.round?.refs)) continue;
       const answers = {};
       for (const id of entry.round.refs) {
-        if (!byCase.has(id) || !availableCase(byCase.get(id), survey.version)) continue;
+        if (!acceptsCase(survey, byCase.get(id))) continue;
         const answer = validAnswer(casePrompt(byCase.get(id)), entry.answers?.[id]);
         if (answer) answers[id] = answer;
       }
@@ -202,7 +212,7 @@ export function readSurvey(raw) {
   if (!survey.run) survey.run = resume;
   else if (resume && !survey.run.keys.includes(resume.keys[resume.index])) survey.run.resume = resume;
   for (const [key, round] of Object.entries(survey.rounds)) {
-    if (round.start === 'inquiry' && round.trail.length && roundPrompt(round, survey)) {
+    if (['inquiry', 'clarify'].includes(round.start) && round.trail.length && roundPrompt(round, survey)) {
       survey.run = scheduleRound(survey.run, key);
     }
   }

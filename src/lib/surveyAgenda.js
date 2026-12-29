@@ -12,7 +12,7 @@ const reasonMatches = schools.filter(school => school.reason);
 
 export function variedOrder(survey, items) {
   let seed = 17;
-  const choices = { yes: 1, no: 2, unsure: 3 };
+  const choices = { yes: 1, no: 2, unsure: 3, a: 1, b: 2 };
   for (const id of survey.initialIds) seed = (seed * 31 + choices[survey.answers[id].choice]) >>> 0;
   const order = items.slice();
   for (let i = order.length - 1; i > 0; i--) {

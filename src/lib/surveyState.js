@@ -6,6 +6,7 @@ import { firstMissing } from './surveySchedule.js';
 import { caseForVersion } from './surveyBank.js';
 import { casePrompt, promptAt, roundForKey, roundPrompt, startRound, statedCondition } from './surveyPrompts.js';
 import { inquiryKey, inquiryStillApplies, isScenario, startInquiry } from './surveyInquiries.js';
+import { clarificationKey, startClarification } from './surveyClarification.js';
 
 export { corrections, newSurvey, noteLimit };
 
@@ -123,7 +124,7 @@ export function dependentRounds(survey, id, answer) {
   const updated = { ...survey, answers: { ...survey.answers, [id]: answer } };
   return Object.entries(survey.rounds).filter(([key, round]) => {
     if (round.refs.includes(id)) return true;
-    if (!answer || key.endsWith('/critique')) return false;
+    if (!answer || key.endsWith('/critique') || round.start === 'clarify') return false;
     const topic = byTopic.get(round.topic);
     if (round.start === 'inquiry') return byCase.get(id).topic === topic.id && !inquiryStillApplies(round, updated, topic);
     if (!survey.answers[id]) return false;
@@ -216,7 +217,7 @@ function submit(survey, event) {
     const round = currentRound(survey);
     const rounds = { ...survey.rounds, [key]: { ...round, trail: [...round.trail, entry] } };
     const next = { ...survey, rounds };
-    if (survey.roundOrder || round.start === 'inquiry') {
+    if (survey.roundOrder || round.start === 'inquiry' || round.start === 'clarify') {
       const order = survey.roundOrder || orderedRounds(survey.rounds, null);
       next.roundOrder = [...order, key];
     }
@@ -286,7 +287,13 @@ export function reduceSurvey(survey, event) {
       if (event.challenge || !event.topic || !startInquiry(survey, byTopic.get(event.topic))) return survey;
       return focusRound(next, inquiryKey(event.topic));
     }
-    if (event.topic) return focusRound(next, event.topic + (event.challenge ? '/critique' : ''));
+    if (event.topic) {
+      if (event.challenge) return focusRound(next, event.topic + '/critique');
+      if (!event.context && startClarification(survey, byTopic.get(event.topic))) {
+        return focusRound(next, clarificationKey(event.topic));
+      }
+      return focusRound(next, event.topic);
+    }
     return nextPressure(next, run || { keys: pressureKeys(survey), index: 0 });
   }
   return survey;

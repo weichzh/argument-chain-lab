@@ -60,7 +60,7 @@ test('在初答中查找任意题号，用键盘预览并修改后按新顺序�
   await expect(index(page)).toHaveCount(14);
   await index(page).last().press('Home');
   await expect(index(page).first()).toBeFocused();
-  await expect(sheet(page).locator('#review-scene')).toHaveText(byCase.get(original.initialIds[0]).statement);
+  await expect(sheet(page).locator('#review-prompt')).toHaveText(byCase.get(original.initialIds[0]).statement);
   await page.keyboard.press('ArrowRight');
   await expect(index(page).nth(1)).toBeFocused();
   await page.keyboard.press('3');
@@ -72,16 +72,17 @@ test('在初答中查找任意题号，用键盘预览并修改后按新顺序�
   await expect(sheet(page).getByRole('status')).toContainText('没有找到');
   await search(page).fill('3');
   await expect(index(page)).toHaveCount(1);
-  await expect(sheet(page).locator('#review-scene')).toHaveText(byCase.get(original.initialIds[2]).statement);
-  await expect(sheet(page).locator('.chosen')).toContainText('支持');
+  const item = byCase.get(original.initialIds[2]);
+  await expect(sheet(page).locator('#review-prompt')).toHaveText(item.statement);
+  await expect(sheet(page).locator('.chosen')).toContainText(Object.values(item.options)[0]);
   await choose(page, 1);
   await expect(sheet(page)).toHaveCount(0);
   const revised = await read(page);
   expect(revised.initialIds).toEqual(original.initialIds);
-  expect(revised.answers[revised.initialIds[2]].choice).toBe('no');
+  expect(revised.answers[revised.initialIds[2]].choice).toBe(Object.keys(item.options)[1]);
   expect(restoreSurvey(revised)).toEqual(revised);
   await page.reload();
-  await expect(page.locator('#survey-scene')).toHaveText(currentPrompt(revised).scene);
+  await expect(page.locator('#survey-prompt')).toHaveText(currentPrompt(revised).question);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 

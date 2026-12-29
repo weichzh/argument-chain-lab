@@ -1,6 +1,6 @@
 import { surveyAreas } from '../data/surveyAreas.js';
 import { additionalCoverage } from '../data/survey/routing.js';
-import { isLegacySurvey, topics } from './surveyBank.js';
+import { byTopic, isDirect, isLegacySurvey, mainQuestions, topics } from './surveyBank.js';
 import { followUps, sequence, topicOrder } from './surveySequence.js';
 
 const branchArea = new Map(surveyAreas.flatMap(area => Object.values(area.branches).map(id => [id, area.base])));
@@ -45,7 +45,26 @@ export function coveragePlan(steps) {
   return { next: pending?.next, completed, total: steps.length * 4 };
 }
 
-export function openingPlan({ answers, version }) {
+function directPlan(answers) {
+  const order = topicOrder(answers);
+  const ids = [...order.map(area => area.base), ...order.map(area => area.paired)];
+  const branches = order.map(({ base, paired, branches }) => {
+    const first = answers[byTopic.get(base).main.id]?.choice;
+    const second = answers[byTopic.get(paired).main.id]?.choice;
+    const priority = first && second && branches[first + second] || branches.open;
+    return [priority, ...Object.values(branches).filter(id => id !== priority)];
+  });
+  for (let index = 0; index < branches[0].length; index++) {
+    for (const branch of branches) ids.push(branch[index]);
+  }
+  const next = ids.map(id => byTopic.get(id).main).find(item => !answers[item.id]);
+  const completed = mainQuestions.filter(item => answers[item.id]).length;
+  return { next, completed, total: mainQuestions.length };
+}
+
+export function openingPlan(survey) {
+  const { answers, version } = survey;
+  if (isDirect(survey)) return directPlan(answers);
   const rows = topicOrder(answers).map(area => {
     const first = sequence(answers, area.base, version);
     const second = sequence(answers, area.paired, version);

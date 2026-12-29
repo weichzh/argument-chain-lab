@@ -7,6 +7,7 @@ import { domainOf } from '../../../src/data/reportDomains.js';
 import { additionalCoverage, authorityTopics, reasonPriority, roleFirstTopics } from '../../../src/data/survey/routing.js';
 import { probes } from '../../../src/data/survey/probes.js';
 import { availableCase, byCase, byTopic, cases, links, primaryTopics, surveyVersion, surveyVersions, topics } from '../../../src/lib/surveyBank.js';
+import main from '../../../src/data/survey/main.json' with { type: 'json' };
 
 const legacyFacts = { trial: ['delay', 'authentic', 'defence'], borders: ['shortage', 'quota', 'arrival'] };
 
@@ -191,10 +192,38 @@ function verifySchool(school) {
   }
 }
 
+function verifyMainQuestions() {
+  assert.deepEqual(Object.keys(main.topics).sort(), [...byTopic.keys()].sort());
+  unique(topics.map(topic => topic.main), 'statement');
+  for (const { id, main: item } of topics) {
+    assert.equal(item, byCase.get(id + '.main'));
+    assert.equal(item.topic, id);
+    assert.deepEqual(Object.keys(item.options).sort(), ['a', 'b', 'unsure']);
+    assert.equal(Object.keys(item.options).at(-1), 'unsure');
+    assert.equal(item.options.unsure, '我拿不准');
+    assert.deepEqual(Object.keys(item.directions).sort(), ['a', 'b']);
+    words(id, ['a', 'b'], item.directions);
+    assert.notEqual(item.directions.a, item.directions.b, id);
+    assert.notEqual(item.directions.a, item.options.b, id);
+    assert.notEqual(item.directions.b, item.options.a, id);
+    assert(item.alternatives.length >= 1 && item.alternatives.length <= 3, id);
+    const choices = [...Object.values(item.options), ...item.alternatives];
+    words(id, choices.keys(), choices);
+    assert.equal(new Set(choices).size, choices.length, id);
+    assert.equal(item.conditions.length, 2);
+    unique(item.conditions, 'factor');
+    for (const condition of item.conditions) words(id, ['factor', 'question'], condition);
+    const questions = [item.statement, ...item.conditions.map(row => row.question)];
+    assert.equal(new Set(questions).size, questions.length, id);
+    for (const text of questions) assert.match(text, /^[^？\n]+？$/, id);
+  }
+}
+
 export function verifyCatalog() {
   const references = [...schools, ...fieldReferences];
   verifyAreaAssignments();
-  assert.equal(byCase.size, cases.length);
+  verifyMainQuestions();
+  assert.equal(byCase.size, cases.length + topics.length);
   assert.equal(cases.length, topics.reduce((sum, topic) => sum + topic.cases.length, 0));
   unique(cases, 'statement');
   unique(cases, 'short');

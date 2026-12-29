@@ -522,7 +522,7 @@ test('保存的完整报告可在重测后只读查看，删除和清空互不�
   page.once('dialog', dialog => dialog.accept());
   await click(page, '更多操作');
   await click(page, '重新测试');
-  await click(page, '支持');
+  await click(page, currentPrompt(newSurvey()).options.a);
   const current = (await state(page)).survey;
   await click(page, '本地数据');
   await page.locator('.saved-report').click();
@@ -580,7 +580,7 @@ test('分享链接只含流派和一条认同，保留朋友在本机已经作�
   page.once('dialog', dialog => dialog.accept());
   await click(page, '更多操作');
   await click(page, '重新测试');
-  await click(page, '不支持');
+  await click(page, currentPrompt(newSurvey()).options.b);
   const before = await storage(page);
   const active = (await state(page)).survey;
   await page.goto(url);

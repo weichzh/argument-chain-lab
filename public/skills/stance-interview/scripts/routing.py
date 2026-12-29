@@ -341,7 +341,7 @@ def context(state, pending):
         if line["web"].get("version") == 2:
             if "confirmed" in line["web"]:
                 result["web"]["confirmed"] = line["web"]["confirmed"]
-            if "revision" in line["web"] or any(row["kind"] == "conflict" for row in rows):
+            if "options" in rows[0] or "revision" in line["web"] or any(row["kind"] == "conflict" for row in rows):
                 result["web"]["original"] = rows[0]
             related = [row for row in rows[1:] if row["kind"] == "opening"]
             if related:

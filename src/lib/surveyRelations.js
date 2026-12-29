@@ -1,5 +1,9 @@
 export const decided = answer => ['yes', 'no'].includes(answer?.choice);
-export const sideFor = (item, row) => !decided(row) ? null : row.choice === 'yes' ? item.side : (item.side === 'a' ? 'b' : 'a');
+export function sideFor(item, row) {
+  if (item.main) return ['a', 'b'].includes(row?.choice) ? row.choice : null;
+  if (!decided(row)) return null;
+  return row.choice === 'yes' ? item.side : item.side === 'a' ? 'b' : 'a';
+}
 
 export function evidenceSources(rows) {
   const substantive = rows.filter(row => !row.item.detail);
