@@ -1,33 +1,43 @@
 {
   "name": "argument-chain-lab",
   "private": true,
-  "version": "1.3.1",
+  "version": "2.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/validate-model.mjs && node scripts/validate-ideology-benchmark.mjs && vite build && node scripts/write-release-info.mjs",
+    "build": "node scripts/validate-survey.mjs && vite build && node scripts/write-release-info.mjs",
+    "build:pages": "npm run build && node scripts/build-pages.mjs",
     "preview": "vite preview",
-    "test": "node scripts/test-engine.mjs && node scripts/test-reason-continuation.mjs && node scripts/test-reader-contracts.mjs && node scripts/test-model-mutations.mjs && node scripts/test-formal-validator.mjs && node scripts/test-session-migration.mjs && node scripts/test-runtime-features.mjs && node scripts/test-contribution-pipeline.mjs && node scripts/validate-model.mjs && node scripts/validate-ideology-benchmark.mjs && node scripts/test-entertainment-matcher.mjs && node scripts/test-ux-integrity.mjs && node scripts/test-result-visuals.mjs",
+    "test": "node scripts/test-engine.mjs && node scripts/test-reason-continuation.mjs && node scripts/test-reader-contracts.mjs && node scripts/test-model-mutations.mjs && node scripts/test-formal-validator.mjs && node scripts/test-session-migration.mjs && node scripts/test-runtime-features.mjs && node scripts/test-contribution-pipeline.mjs && node scripts/validate-model.mjs && node scripts/validate-ideology-benchmark.mjs && node scripts/test-entertainment-matcher.mjs && node scripts/test-ux-integrity.mjs && node scripts/test-result-visuals.mjs && node scripts/test-stance-test.mjs && npm run verify:survey && node scripts/test-survey.mjs && node scripts/test-survey-contrasts.mjs && node scripts/test-report-sharing.mjs && node scripts/test-interview.mjs",
+    "verify:survey": "node scripts/validate-survey.mjs && node scripts/verify-survey.mjs",
+    "review:questions": "node scripts/review-questions.mjs",
+    "test:question-review": "node scripts/review-questions.mjs --html && node scripts/test-question-review.mjs",
+    "verify:formal": "node scripts/verify-references.mjs",
     "test:e2e": "playwright test",
+    "test:pages": "npm run build:pages && npm run build:offline && node scripts/test-pages.mjs",
     "prepare:model:1.3": "node scripts/prepare-model-1.3.mjs",
     "test:ux": "node scripts/test-ux-integrity.mjs",
-    "test:release": "npm test && npm run build && E2E_PRODUCTION=1 playwright test",
+    "test:release": "npm run verify:formal && npm test && npm run test:pages && npm run test:question-review && E2E_PRODUCTION=1 playwright test",
     "export:model": "node scripts/export-model.mjs",
     "dev:worker": "wrangler -c worker/wrangler.jsonc dev",
     "normalize:community": "node scripts/normalize-community-bank.mjs",
     "validate:benchmark": "node scripts/validate-ideology-benchmark.mjs",
-    "simulate:benchmark": "node scripts/simulate-ideology-benchmark.mjs"
+    "simulate:benchmark": "node scripts/simulate-ideology-benchmark.mjs",
+    "build:offline": "node scripts/validate-survey.mjs && node scripts/build-standalone.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "0.80.6",
     "@earendil-works/pi-ai": "0.80.6",
     "lucide-react": "1.24.0",
+    "qrcode-generator": "2.0.4",
     "react": "19.2.7",
     "react-dom": "19.2.7"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.0.3",
     "ajv": "8.20.0",
+    "fflate": "0.8.4",
+    "jsqr": "1.4.0",
     "playwright": "1.61.1",
     "vite": "8.1.4",
     "wrangler": "4.110.0"

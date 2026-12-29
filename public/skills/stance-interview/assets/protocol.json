@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "limits": {
+    "initial_topics": 2,
+    "topics": 6,
+    "consecutive": 2,
+    "per_topic": 4,
+    "total": 12
+  },
+  "moves": {
+    "open": {
+      "question": "最近有什么公共决定让你特别赞成、反对，或者一直拿不准？"
+    },
+    "broaden": {
+      "question": "还有哪件事让你有过不同的考虑？也可以就谈刚才这件事。"
+    },
+    "reason": {
+      "question": "说到{topic}，哪一点最影响你的判断？"
+    },
+    "conditional": {
+      "question": "在刚才那个情形里，哪一点最影响你对{topic}的判断？"
+    },
+    "example": {
+      "question": "刚才提到的这一点，在什么情况下会影响你的决定？"
+    },
+    "own_reason": {
+      "question": "先放下刚才那几种说法。你自己最在意的是什么？"
+    },
+    "after_evidence": {
+      "question": "补上这点信息之后，哪一处还让你犹豫？"
+    },
+    "after_common": {
+      "question": "从刚才那个共同的理由到实际选择，中间还有哪一步让你犹豫？"
+    },
+    "limit": {
+      "question": "对于{topic}，有没有哪种情况会让你重新考虑刚才的选择？"
+    },
+    "effect": {
+      "need": "只取消原话中提到的那项效果。其余条件不变，不加新的代价。用一句陈述写出变化。",
+      "question": "回到{topic}这件事。假如{change}，你会怎么选？"
+    },
+    "role": {
+      "need": "仅交换原话中明确的当事人或受益者。填入“甲换成乙”这样的短语。维持行为、代价和证据，不假定当事人偏袒哪方。",
+      "question": "还是说{topic}。只把{change}，你会怎么决定？"
+    },
+    "cost": {
+      "need": "只给对方原先倾向的做法增加一项现实、可承担的代价。不要用极端后果或道德评价。方向不明时跳过此假设。",
+      "question": "关于{topic}，如果{change}，你会怎样处理？"
+    },
+    "alternative": {
+      "need": "沿用 source 中的条件和当事人刚补充的理由。只换一种做法，假设它同样满足这个理由。给出具体做法，不评价优劣，不继续加重代价。",
+      "question": "换个办法想想。假如{change}，你还会坚持原来的做法吗？"
+    },
+    "relief": {
+      "need": "对照原来的做法，仅消除对方明确说过的一项顾虑。不要改动身份、目标或其他效果。",
+      "question": "再想想{topic}。如果{change}，你会怎么选？"
+    },
+    "tradeoff": {
+      "need": "仅用对方明确提到的两项顾虑，提出一个令两者难以兼顾的具体限制。保留质疑限制或另想办法的空间。",
+      "question": "在{topic}这件事上，假如{change}，你会怎样安排？"
+    },
+    "remaining": {
+      "question": "即使{change}，你仍倾向原来的做法。现在你看重的是什么？"
+    },
+    "difference": {
+      "question": "刚才你换了选择。对你来说，这两种情形的差别在哪里？"
+    },
+    "boundary": {
+      "question": "你想给刚才关于{topic}的判断加上什么条件？"
+    },
+    "clarify": {
+      "question": "刚才的设想里，哪一点和你想的不同？"
+    },
+    "uncertainty": {
+      "question": "在{topic}这件事上，还有什么让你拿不准？"
+    },
+    "evidence": {
+      "need": "仅假设对方点名缺少的那个事实已经弄清。其余条件沿用上一题，不把假设写成事实。",
+      "question": "沿用刚才的情形。假设{change}，你现在会怎么做？"
+    },
+    "common": {
+      "question": "有没有一条准则，能同时解释这两点为什么重要？也可以分开看。"
+    },
+    "scope": {
+      "question": "在同样的处境里，别人作出另一种决定，你会怎么看？"
+    },
+    "comparison": {
+      "question": "对你来说，这两种考虑能分出轻重吗？"
+    },
+    "contrast": {
+      "question": "谈到{topic}，这几种情形中，哪个差别最影响你的决定？"
+    },
+    "interpretation": {
+      "question": "如果由你自己来讲，你希望怎样描述刚才的选择？"
+    },
+    "missing_fact": {
+      "question": "你希望先弄清哪一个具体情况？"
+    },
+    "justification": {
+      "question": "什么理由让你把这项判断用在这个范围里？"
+    }
+  }
+}

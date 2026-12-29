@@ -21,17 +21,20 @@ export default function Header({
   aiConfigured,
   onConfig,
   onLocalData,
+  children,
 }) {
   const policy = getPolicyV4(state.currentPolicyId);
   const inProgress = state.view === VIEWS.QUESTIONNAIRE;
+  const Brand = state.view === VIEWS.LANDING ? 'h1' : 'span';
   return (
-    <header className="app-header">
+    <header className={state.view === VIEWS.STANCE ? 'app-header stance-header' : 'app-header'}>
       <div className="header-brand">
-        <span className="brand-wordmark">论证链实验室</span>
+        <Brand className="brand-wordmark">论证链实验室</Brand>
         {inProgress && policy ? <small title={policy.title}>{policy.shortTitle || policy.title}</small> : null}
       </div>
+      {children}
       <nav className="header-tools" aria-label="辅助工具">
-        {utilityButton(aiConfigured ? 'AI 已配置' : 'AI 配置', Settings, onConfig, aiConfigured)}
+        {![VIEWS.LANDING, VIEWS.STANCE, VIEWS.STANCE_REPORT].includes(state.view) ? utilityButton(aiConfigured ? 'AI 已配置' : 'AI 配置', Settings, onConfig, aiConfigured) : null}
         {utilityButton('本地数据', Database, onLocalData)}
       </nav>
     </header>

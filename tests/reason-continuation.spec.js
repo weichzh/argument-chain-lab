@@ -148,7 +148,7 @@ for (const width of [320, 390, 768, 1440]) {
   test(`读者界面在 ${width}px 下无横向溢出，核心提示可读`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
-    await expect(page.locator('.landing-guide')).toContainText('不必一次答完');
+    await expect(page.locator('main button')).toHaveText(['开始立场测试', '开始答题', '题目列表', '访谈 Skill']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await enterDeeperCustom(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -1,0 +1,270 @@
+.header-brand .brand-wordmark { margin: 0; }
+.stance-header {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 43rem) 1fr;
+}
+.stance-header .header-tools { justify-self: end; }
+.stance-header .stance-nav { flex-wrap: nowrap; }
+.stance-header button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.stance-landing, .stance-reader {
+  width: min(43rem, calc(100% - 40px));
+  margin-inline: auto;
+  padding-block: 20px 64px;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--blue);
+}
+.stance-landing { padding-top: clamp(56px, 12vh, 130px); }
+.stance-landing :is(button, summary, a):focus-visible,
+.stance-reader :is(button, summary, textarea, a):focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+:is(.stance-landing, .stance-reader) ::selection { color: var(--ink); background: #dbe5ff; }
+.landing-intro h2, .stance-question h1, .stance-report h1, .stance-round h3, .stance-openings h2 {
+  margin: 0 0 20px;
+  font-family: "Noto Serif SC", "Songti SC", SimSun, serif;
+  font-size: 2rem;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.landing-intro h2 { font-size: clamp(2.25rem, 4.2vw, 2.875rem); line-height: 1.32; }
+.landing-intro h2 span { color: var(--blue); }
+.landing-intro .legacy-stance { margin-top: 12px; font-size: .9375rem; }
+.stance-landing .landing-guide { margin-top: 6px; }
+.stance-landing .landing-start { min-height: 52px; padding-inline: 26px; gap: 20px; font-size: 1rem; }
+.policy-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 64px;
+  padding-block: 26px;
+  border-block: 1px solid var(--line);
+}
+.policy-entry h2 { margin: 0 0 3px; font-size: 1.125rem; }
+.policy-entry p, .interview-skill p, .stance-landing .privacy-boundary p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: .9375rem;
+}
+.policy-entry .landing-reset { margin: 0; }
+.policy-entry .landing-reset > p { margin-bottom: 6px; color: var(--red); }
+.interview-skill { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.interview-skill summary, .stance-reader summary { padding: 11px 0; color: var(--ink-soft); font-size: .9375rem; }
+.interview-skill a { margin: 14px 0; }
+.interview-skill p + p { margin-top: 8px; }
+.stance-landing .privacy-boundary { margin: 0; padding: 22px 0 0; gap: 9px; border: 0; }
+.stance-landing .privacy-boundary svg { margin-top: 4px; color: var(--ink-soft); }
+.stance-landing .privacy-boundary p { font-size: .875rem; }
+.stance-nav, .stance-report-actions, .stance-record > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.stance-nav { justify-content: flex-start; }
+.stance-nav > :last-child { margin-left: auto; }
+.stance-nav .icon-button { margin-left: -10px; width: 44px; height: 44px; }
+.stance-link, .stance-extras summary {
+  display: inline-flex;
+  min-height: 44px;
+  padding: 6px 0;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: .9375rem;
+}
+.stance-reader svg { flex-shrink: 0; }
+.stance-reader summary:hover, .stance-link:enabled:hover, .interview-skill summary:hover { color: var(--blue); }
+.stance-question { padding-top: 32px; }
+.stance-question:focus, .stance-report h1:focus { outline: none; }
+.stance-progress {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 28px;
+  font-size: .9375rem;
+  color: var(--ink-soft);
+}
+.stance-progress > span:first-child { color: var(--blue); font-weight: 700; }
+.stance-progress progress {
+  flex: 1;
+  min-width: 1rem;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  background: var(--line);
+  color: var(--blue);
+}
+.stance-progress progress::-webkit-progress-bar { background: var(--line); }
+.stance-progress progress::-webkit-progress-value { background: var(--blue); }
+.stance-progress progress::-moz-progress-bar { background: var(--blue); }
+.stance-context {
+  margin: 0 0 18px;
+  padding: 14px 18px 3px;
+  background: var(--wash);
+  border-radius: 8px;
+  font-size: .9375rem;
+}
+.stance-context > p { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 0; }
+.stance-context > p span, .stance-hint { color: var(--ink-soft); }
+.stance-context p, .stance-context summary { margin: 0; }
+.stance-context details > div { padding: 12px 0; border-top: 1px solid var(--line); }
+.stance-context strong { min-width: 0; max-width: 100%; }
+.stance-context .context-note, .stance-context .stance-anchor {
+  flex-basis: 100%;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
+.stance-context .context-note { color: var(--blue); }
+.stance-context details > summary { padding-block: 8px; font-size: .875rem; }
+.stance-situation { margin-bottom: 12px; color: var(--ink-soft); font-size: 1.1875rem; line-height: 1.8; }
+.stance-question h1 { margin-bottom: 26px; font-size: 1.8125rem; }
+.stance-options { display: grid; gap: 10px; }
+.stance-options button {
+  display: flex;
+  min-height: 62px;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--paper);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: left;
+  touch-action: manipulation;
+}
+.stance-options kbd {
+  min-width: 25px;
+  line-height: 24px;
+  font-family: inherit;
+  font-size: .875rem;
+  text-align: center;
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.stance-options svg { margin-left: auto; color: var(--ink-soft); }
+.stance-options button[aria-pressed="true"], .stance-options button:active {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+@media (hover: hover) {
+  .stance-options button:hover { border-color: var(--ink-soft); background: var(--wash); }
+}
+.stance-extras { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.stance-extras summary { padding-block: 6px; }
+.stance-extras summary::-webkit-details-marker { display: none; }
+.stance-extras details[open] { flex: 1; }
+.stance-extras details[open] + button { flex: none; }
+.stance-editor label, .manual-copy { display: block; color: var(--ink-soft); font-size: .9375rem; }
+.stance-editor textarea, .manual-copy textarea {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  resize: vertical;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.stance-question > .stance-editor { margin: 0 0 20px; }
+.stance-question > .stance-editor .button { width: 100%; min-height: 50px; }
+.stance-extras summary { color: var(--blue); }
+.stance-question .stance-extras .stance-link { margin-left: auto; }
+.stance-options button:disabled { opacity: .55; }
+.manual-copy { flex-basis: 100%; }
+.stance-report h1 { margin: 34px 0 22px; }
+.stance-intro, .stance-openings > p { margin-bottom: 20px; color: var(--ink-soft); }
+.stance-round, .stance-openings { padding: 23px 0 10px; border-top: 1px solid var(--line); }
+.finding-title { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 9px; }
+.finding-title span { color: var(--blue); font-size: .9375rem; font-weight: 600; }
+.stance-round h3, .stance-openings h2 { margin: 0; font-size: 1.375rem; }
+.stance-round .stance-finding { margin: 0; font-size: 1.0625rem; line-height: 1.85; }
+.stance-round:first-child { border-top-color: var(--line-strong); }
+.stance-record .record-label { margin-top: -6px; color: var(--ink-soft); font-size: .9375rem; }
+.stance-record .record-label .stance-link, .policy-link { color: var(--blue); }
+.stance-record strong { display: block; }
+.stance-handoff { margin-block: 4px 15px; padding: 15px 16px 6px; background: var(--wash); border-radius: 8px; }
+.stance-handoff p { margin: 0; font-size: .9375rem; }
+.stance-handoff .stance-link { color: var(--blue); }
+.stance-handoff .button-row { gap: 4px 22px; }
+.stance-note { margin: 6px 0 0; white-space: pre-wrap; }
+.stance-record { padding: 12px 0; border-top: 1px solid var(--line); }
+.stance-record p { margin: 0 0 6px; }
+.stance-openings { padding-bottom: 0; }
+.stance-openings > p { margin: 6px 0 16px; }
+.stance-openings details { border-top: 1px solid var(--line); }
+.stance-openings summary { padding: 15px 0; }
+.stance-openings summary strong { margin-left: 12px; color: var(--ink); }
+.stance-openings .button { margin-bottom: 14px; }
+.stance-report .interview-skill { border-top: 1px solid var(--line); }
+.stance-report-actions { padding-top: 20px; }
+@media (max-width: 1100px) {
+  .stance-header { display: flex; }
+  .stance-header .stance-nav { flex: 1; max-width: 43rem; }
+}
+@media (max-width: 760px) {
+  .stance-header { height: 56px; gap: 14px; padding: 0 8px 0 16px; }
+  .stance-header .header-brand { display: none; }
+  .stance-header .header-tool { min-height: 44px; }
+}
+@media (max-width: 600px) {
+  .stance-landing, .stance-reader { width: calc(100% - 32px); }
+  .stance-landing { padding-top: 44px; }
+  .landing-intro h2 { font-size: 2rem; }
+  .landing-intro h2 span { display: block; }
+  .policy-entry { margin-top: 38px; padding: 20px 0; }
+  .stance-reader { padding-top: 6px; }
+  .stance-question { padding-top: 16px; }
+  .stance-progress { gap: 10px; margin-bottom: 20px; font-size: .875rem; }
+  .stance-context { padding: 10px 12px 0; margin-bottom: 14px; }
+  .stance-situation { font-size: 1.0625rem; margin-bottom: 10px; }
+  .stance-question h1 { font-size: 1.375rem; margin-bottom: 20px; }
+  .stance-options button { padding: 12px 14px; min-height: 54px; font-size: 1rem; }
+  .stance-options kbd { display: none; }
+  .stance-extras { flex-wrap: wrap; gap: 0; }
+  .stance-extras details[open] { flex-basis: 100%; }
+  .stance-extras details[open] + button { margin-left: auto; }
+  .stance-nav { gap: 7px; }
+  .stance-nav .button { padding-inline: 10px; }
+  .stance-report h1 { margin-top: 26px; font-size: 1.625rem; }
+  .stance-round h3, .stance-openings h2 { font-size: 1.25rem; }
+  .stance-round .stance-finding { font-size: 1rem; }
+  .stance-round { padding-top: 18px; }
+  .stance-openings summary strong { display: block; margin-left: 18px; }
+}
+@media (max-width: 600px) and (max-height: 730px) {
+  .stance-question { padding-top: 10px; }
+  .stance-progress, .stance-question h1 { margin-bottom: 14px; }
+  .stance-options { gap: 8px; }
+  .stance-options button { padding: 10px 12px; min-height: 50px; }
+  .stance-extras { margin-top: 8px; }
+}
+@media (min-width: 601px) and (max-height: 760px) {
+  .stance-question { padding-top: 12px; }
+  .stance-progress, .stance-question h1 { margin-bottom: 18px; }
+  .stance-options button { min-height: 54px; padding-block: 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stance-options button { transition: border-color 150ms ease-out, background-color 150ms ease-out; }
+  .stance-progress progress::-webkit-progress-value { transition: width 180ms ease-out; }
+}
+@media print {
+  .stance-report .stance-nav, .stance-reader button, .stance-report .interview-skill, .stance-report-actions, .stance-round details { display: none; }
+  .stance-reader { width: 100%; padding: 0; }
+  .stance-round { break-inside: avoid; }
+}

@@ -4,8 +4,12 @@
     "npm:@earendil-works/pi-agent-core@0.80.6": "0.80.6_zod@4.4.3",
     "npm:@earendil-works/pi-ai@0.80.6": "0.80.6_zod@4.4.3",
     "npm:@vitejs/plugin-react@6.0.3": "6.0.3_vite@8.1.4",
+    "npm:ajv@8.20.0": "8.20.0",
+    "npm:fflate@0.8.4": "0.8.4",
+    "npm:jsqr@1.4.0": "1.4.0",
     "npm:lucide-react@1.24.0": "1.24.0_react@19.2.7",
     "npm:playwright@1.61.1": "1.61.1",
+    "npm:qrcode-generator@2.0.4": "2.0.4",
     "npm:react-dom@19.2.7": "19.2.7_react@19.2.7",
     "npm:react@19.2.7": "19.2.7",
     "npm:vite@8.1.4": "8.1.4",
@@ -983,6 +987,7 @@
         "@smithy/types",
         "tslib"
       ],
+      "deprecated": true,
       "tarball": "https://mirrors.cloud.tencent.com/npm/@smithy/core/-/core-3.29.3.tgz"
     },
     "@smithy/credential-provider-imds@4.4.8": {
@@ -1094,6 +1099,16 @@
       "integrity": "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==",
       "tarball": "https://mirrors.cloud.tencent.com/npm/agent-base/-/agent-base-7.1.4.tgz"
     },
+    "ajv@8.20.0": {
+      "integrity": "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==",
+      "dependencies": [
+        "fast-deep-equal",
+        "fast-uri",
+        "json-schema-traverse",
+        "require-from-string"
+      ],
+      "tarball": "https://mirrors.cloud.tencent.com/npm/ajv/-/ajv-8.20.0.tgz"
+    },
     "base64-js@1.5.1": {
       "integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==",
       "tarball": "https://mirrors.cloud.tencent.com/npm/base64-js/-/base64-js-1.5.1.tgz"
@@ -1182,6 +1197,14 @@
       "integrity": "sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==",
       "tarball": "https://mirrors.cloud.tencent.com/npm/extend/-/extend-3.0.2.tgz"
     },
+    "fast-deep-equal@3.1.3": {
+      "integrity": "sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==",
+      "tarball": "https://mirrors.cloud.tencent.com/npm/fast-deep-equal/-/fast-deep-equal-3.1.3.tgz"
+    },
+    "fast-uri@3.1.9": {
+      "integrity": "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==",
+      "tarball": "https://mirrors.cloud.tencent.com/npm/fast-uri/-/fast-uri-3.1.9.tgz"
+    },
     "fdir@6.5.0_picomatch@4.0.5": {
       "integrity": "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==",
       "dependencies": [
@@ -1199,6 +1222,10 @@
         "web-streams-polyfill"
       ],
       "tarball": "https://mirrors.cloud.tencent.com/npm/fetch-blob/-/fetch-blob-3.2.0.tgz"
+    },
+    "fflate@0.8.4": {
+      "integrity": "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==",
+      "tarball": "https://mirrors.cloud.tencent.com/npm/fflate/-/fflate-0.8.4.tgz"
     },
     "formdata-polyfill@4.0.10": {
       "integrity": "sha512-buewHzMvYL29jdeQTVILecSaZKnt/RJWjoZCF5OW60Z67/GmSLBkOFM7qh1PI3zFNtJbaZL5eQu1vLfazOwj4g==",
@@ -1287,6 +1314,14 @@
         "ts-algebra"
       ],
       "tarball": "https://mirrors.cloud.tencent.com/npm/json-schema-to-ts/-/json-schema-to-ts-3.1.1.tgz"
+    },
+    "json-schema-traverse@1.0.0": {
+      "integrity": "sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug==",
+      "tarball": "https://mirrors.cloud.tencent.com/npm/json-schema-traverse/-/json-schema-traverse-1.0.0.tgz"
+    },
+    "jsqr@1.4.0": {
+      "integrity": "sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==",
+      "tarball": "https://mirrors.cloud.tencent.com/npm/jsqr/-/jsqr-1.4.0.tgz"
     },
     "jwa@2.0.1": {
       "integrity": "sha512-hRF04fqJIP8Abbkq5NKGN0Bbr3JxlQ+qhZufXVr0DvujKy93ZCbXZMHDL4EOtodSbCWxOqR8MS1tXA5hwqCXDg==",
@@ -1524,6 +1559,10 @@
       "scripts": true,
       "tarball": "https://mirrors.cloud.tencent.com/npm/protobufjs/-/protobufjs-7.6.5.tgz"
     },
+    "qrcode-generator@2.0.4": {
+      "integrity": "sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==",
+      "tarball": "https://mirrors.cloud.tencent.com/npm/qrcode-generator/-/qrcode-generator-2.0.4.tgz"
+    },
     "react-dom@19.2.7_react@19.2.7": {
       "integrity": "sha512-t0BRVXvbiE/o20Hfw669rLbMCDWtYZLvmJigy2f0MxsXF+71pxhR3xOkspmsO8h3ZlNzyibAmtCa3l4lYKk6gQ==",
       "dependencies": [
@@ -1535,6 +1574,10 @@
     "react@19.2.7": {
       "integrity": "sha512-HNe9WslTbXmFK8o8cmwgAeJFSBvt1bPdHCVKtaaV+WlAN36mpT4hcRpwbf3fY56ar2oIXzsBpOAiIRHAdY0OlQ==",
       "tarball": "https://mirrors.cloud.tencent.com/npm/react/-/react-19.2.7.tgz"
+    },
+    "require-from-string@2.0.2": {
+      "integrity": "sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw==",
+      "tarball": "https://mirrors.cloud.tencent.com/npm/require-from-string/-/require-from-string-2.0.2.tgz"
     },
     "retry@0.13.1": {
       "integrity": "sha512-XQBQ3I8W1Cge0Seh+6gjj03LbmRFWuoszgK9ooCpwYIrhhoO80pfq4cUkU5DkknwfOfFteRwlZ56PYOGYyFWdg==",
@@ -1754,8 +1797,12 @@
         "npm:@earendil-works/pi-agent-core@0.80.6",
         "npm:@earendil-works/pi-ai@0.80.6",
         "npm:@vitejs/plugin-react@6.0.3",
+        "npm:ajv@8.20.0",
+        "npm:fflate@0.8.4",
+        "npm:jsqr@1.4.0",
         "npm:lucide-react@1.24.0",
         "npm:playwright@1.61.1",
+        "npm:qrcode-generator@2.0.4",
         "npm:react-dom@19.2.7",
         "npm:react@19.2.7",
         "npm:vite@8.1.4",

@@ -1,100 +1,109 @@
 import React, { useState } from 'react';
-import { Download, HardDrive, KeyRound, Trash2, X } from 'lucide-react';
+import { Download, Trash2, X } from 'lucide-react';
 import useDialogFocus from '../hooks/useDialogFocus.js';
+import { readReport, storedReports } from '../lib/reportStorage.js';
+import { download } from '../lib/reportDownload.js';
+import { archivedRecords } from '../lib/surveyStorage.js';
 
-const downloadProgress = (state) => {
-  const payload = {
-    schema: 'argument-chain-local-progress-export',
-    version: 1,
-    progress: state,
-  };
-  const url = URL.createObjectURL(new Blob(
-    [`${JSON.stringify(payload, null, 2)}\n`],
-    { type: 'application/json;charset=utf-8' },
-  ));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = 'argument-chain-local-progress.json';
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
+const downloadProgress = state => download('argument-chain-local-progress.json', {
+  schema: 'argument-chain-local-progress-export',
+  version: 1,
+  progress: state,
+});
 
-const downloadLegacy = (legacyArchive) => {
-  const url = URL.createObjectURL(new Blob(
-    [`${JSON.stringify(legacyArchive, null, 2)}\n`],
-    { type: 'application/json;charset=utf-8' },
-  ));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = 'argument-chain-legacy-0.9.json';
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
-
-export default function LocalDataPanel({
-  open,
-  state,
-  aiConfigured,
-  bankVersion,
-  onClear,
-  onClose,
-}) {
-  const dialogRef = useDialogFocus(open, onClose);
-  const [clearArmed, setClearArmed] = useState(false);
-  if (!open) return null;
-  const hasProgress = Boolean(state.startedAt);
-  const close = () => {
-    setClearArmed(false);
-    onClose();
-  };
-  const clear = () => {
-    if (!clearArmed) {
-      setClearArmed(true);
+function SavedReports({ onReport }) {
+  const [reports, setReports] = useState(() => {
+    try {
+      return storedReports(localStorage);
+    } catch {
+      return null;
+    }
+  });
+  const [error, setError] = useState('');
+  if (!reports) return <p role="alert">浏览器无法访问已保存的报告。</p>;
+  if (!reports.length) return null;
+  const view = key => {
+    try {
+      const report = readReport(localStorage, key);
+      if (report) return onReport(report);
+    } catch {
+      setError('无法读取这份报告。');
       return;
     }
-    setClearArmed(false);
-    onClear();
+    setError('这份报告已移除或与当前版本不兼容。');
   };
-  return (
-    <div className="side-panel-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) close();
-    }}>
-      <aside ref={dialogRef} className="side-panel local-data-panel" role="dialog" aria-modal="true" aria-labelledby="local-data-title">
-        <header className="panel-header">
-          <div><h2 id="local-data-title">本地数据</h2><p>正式题库版本 {bankVersion}</p></div>
-          <button className="icon-button" type="button" onClick={close} title="关闭"><X /></button>
-        </header>
+  const remove = key => {
+    if (!globalThis.confirm('删除这份报告及其保存的答卷？当前答题进度会保留。')) return;
+    try {
+      localStorage.removeItem(key);
+      globalThis.dispatchEvent(new Event('report-removed'));
+      setReports(reports.filter(row => row.key !== key));
+      setError('');
+    } catch {
+      setError('浏览器无法删除这份报告。');
+    }
+  };
+  return <section className="saved-reports" aria-label="已保存的报告">
+    <h3>已保存的报告</h3>
+    {reports.map(({ key, savedAt, card }) => <div key={key}>
+      <button type="button" className="saved-report" onClick={() => view(key)}>
+        <strong>{card.headline}</strong>
+        <span>{new Date(savedAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+      </button>
+      <button type="button" className="icon-button" onClick={() => remove(key)} aria-label={'删除' + card.headline + '报告'}><Trash2 size={16} /></button>
+    </div>)}
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
 
-        <div className="panel-scroll">
-          <div className="data-boundary-row">
-            <HardDrive size={22} />
-            <div><strong>答题进度</strong><p>保存在当前浏览器，刷新后可以继续。保存进度不等于同意公开贡献。</p></div>
-            <span>{hasProgress ? '本地' : '空'}</span>
-          </div>
-          <div className="data-boundary-row">
-            <KeyRound size={22} />
-            <div><strong>AI 配置与对话</strong><p>配置只在当前页面内存中；完整 AI 消息不会写入浏览器持久存储。</p></div>
-            <span>{aiConfigured ? '仅内存' : '未配置'}</span>
-          </div>
-          {state.legacyArchive ? (
-            <details className="legacy-data-details">
-              <summary>查看旧版记录（{state.legacyArchive.policies?.length || 0} 项）</summary>
-              <p>0.9 回答只读保留，不会被重新解释成新版政策判断。</p>
-              <ul>{state.legacyArchive.policies?.map((policy) => (
-                <li key={policy.policyId}><strong>{policy.policyId}</strong><span>{policy.oldStance || policy.oldStatus || '未形成判断'}</span></li>
-              ))}</ul>
-              <button className="button secondary full" type="button" onClick={() => downloadLegacy(state.legacyArchive)}><Download size={17} />下载旧版记录</button>
-            </details>
-          ) : null}
+function ArchiveDownload({ archive }) {
+  const [records] = useState(() => {
+    try {
+      return archivedRecords(localStorage, archive);
+    } catch {
+      return null;
+    }
+  });
+  if (!records) return <p role="alert">浏览器无法读取归档记录。</p>;
+  if (!Object.keys(records).length) return null;
+  return <section className="local-entry">
+    <h3>归档记录</h3>
+    <p>这些记录单独保留，不参与本次测试。</p>
+    <button type="button" onClick={() => download('argument-chain-archive.json', records)}><Download size={16} />下载归档记录</button>
+  </section>;
+}
 
-          <div className="local-data-actions">
-            <button className="button secondary full" type="button" onClick={() => downloadProgress(state)} disabled={!hasProgress}><Download size={17} />下载本地进度</button>
-            {clearArmed ? <p className="destructive-warning" role="alert">这会清除当前浏览器中的答题进度和临时草稿。</p> : null}
-            <button className="button danger-outline full" type="button" onClick={clear}><Trash2 size={17} />{clearArmed ? '确认清除本地数据' : '清除本地数据'}</button>
-            {clearArmed ? <button className="button quiet full" type="button" onClick={() => setClearArmed(false)}>取消</button> : null}
-          </div>
-        </div>
-      </aside>
-    </div>
-  );
+export default function LocalDataPanel({ state, hasProgress, onReport, onClear, onClose }) {
+  const dialogRef = useDialogFocus(true, onClose);
+  const [clearArmed, setClearArmed] = useState(false);
+  const [error, setError] = useState('');
+  const { archive, ...progress } = state;
+  const clear = () => {
+    if (!clearArmed) return setClearArmed(true);
+    if (onClear()) return onClose();
+    setError('浏览器无法清除全部数据。请检查存储权限后再试。');
+  };
+  return <div className="side-panel-backdrop" role="presentation" onMouseDown={event => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
+    <aside ref={dialogRef} className="local-data-panel" role="dialog" aria-modal="true" aria-labelledby="local-data-title">
+      <header>
+        <h2 id="local-data-title">本地数据</h2>
+        <button className="icon-button" type="button" onClick={onClose} aria-label="关闭"><X /></button>
+      </header>
+      <SavedReports onReport={onReport} />
+      <section className="local-entry">
+        <h3>答题进度</h3>
+        <p>{hasProgress ? '下载文件包括本次测试已提交的回答、原话和推测记录。' : '还没有提交回答。'}</p>
+        <button type="button" onClick={() => downloadProgress(progress)} disabled={!hasProgress}><Download size={16} />下载本地进度</button>
+      </section>
+      <ArchiveDownload archive={archive} />
+      <div className="local-data-actions">
+        {clearArmed && <p role="alert">将清除本测试在当前浏览器中的全部记录，包括已保存的报告和临时草稿。</p>}
+        {error && <p role="alert">{error}</p>}
+        <button type="button" onClick={clear}><Trash2 size={16} />{clearArmed ? '确认清除本地数据' : '清除本地数据'}</button>
+        {clearArmed && <button type="button" onClick={() => { setClearArmed(false); setError(''); }}>取消</button>}
+      </div>
+    </aside>
+  </div>;
 }
