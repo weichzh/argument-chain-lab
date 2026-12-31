@@ -19,7 +19,7 @@ export function SurveyHeader({ home, local, children }) {
   </header>;
 }
 
-export default function Landing({ survey, onTest, onSkill, onMethod }) {
+export default function Landing({ survey, adaptive, onAdaptive, onTest, onSkill, onMethod }) {
   const report = survey && !survey.edit && ['initial', 'result'].includes(survey.phase);
   const started = survey && Object.keys(survey.answers).length;
   return <main className="survey-homepage">
@@ -28,6 +28,9 @@ export default function Landing({ survey, onTest, onSkill, onMethod }) {
       <h1>政治立场测试</h1>
       <button className="survey-main" type="button" onClick={onTest}>
         {report ? '查看报告' : started ? '继续测试' : '开始测试'}<ArrowRight aria-hidden="true" size={21} />
+      </button>
+      <button className="survey-link adaptive-entry" type="button" onClick={onAdaptive}>
+        {adaptive ? '回到分支问卷' : '分支问卷'}<ArrowRight aria-hidden="true" size={17} />
       </button>
       <nav aria-label="更多入口">
         <button type="button" onClick={onSkill}>访谈 Skill</button>

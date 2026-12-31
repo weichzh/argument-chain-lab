@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { emptySession } from '../lib/adaptive/session.js';
 import { newSurvey, reduceSurvey } from '../lib/surveyState.js';
 import { clearProgress, emptyProgress, loadProgress, STORAGE_KEY } from '../lib/surveyStorage.js';
 
 const methodLink = () => /^#method(?:-|$)/.test(location.hash);
 
 function page(state, view) {
+  if (view === 'adaptive' && !state.adaptive) return { ...state, view, adaptive: emptySession() };
   if (view === 'survey' && !state.survey) return { ...state, view, survey: newSurvey() };
   return state.view === view ? state : { ...state, view };
 }
@@ -68,5 +70,6 @@ export function useSurveySession(destination) {
       return false;
     }
   };
-  return { state, navigate, send, clear, error };
+  const updateAdaptive = adaptive => setState(previous => ({ ...previous, adaptive }));
+  return { state, navigate, send, clear, error, updateAdaptive };
 }

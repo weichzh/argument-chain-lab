@@ -48,6 +48,8 @@ function distinguishes(survey, { school, supports }) {
 }
 
 function selectMatch(survey, map, options) {
+  const panel = options.find(option => option.explicitPanel);
+  if (panel) return panel;
   const explicit = options.filter(({ school }) => school.probe || school.reason);
   if (explicit.length) return uniqueCover(prefer(explicit, [
     ({ reservations }) => !reservations.length,
@@ -116,15 +118,16 @@ function focusedIdea(survey, groups) {
 function voluntaryMatch(survey, group, power) {
   const { round, trail } = group;
   const evidence = roundProof(survey, round, trail);
-  const [, association, water, production] = trail;
-  const confirmed = water?.choice === 'yes';
+  const [, association, water] = trail;
+  const production = trail.find(row => row.kind === 'production');
+  const confirmed = water?.choice === 'yes' || trail.some(row => row.kind === 'waterAuthority' && row.choice === 'temporary');
   const common = production?.choice === 'commons';
   const privateMarket = production?.choice === 'private';
   const specific = common || privateMarket;
   const limits = [];
   if (water) {
     const finding = jointFinding(survey, group);
-    limits.push(confirmed ? { ...finding, label: '坚持' } : finding);
+    limits.push(water.choice === 'yes' ? { ...finding, label: '坚持' } : finding);
   }
   if (power.side) {
     const row = endorsement(power);
@@ -192,6 +195,7 @@ export function signalGroups(domain) {
 
 function fieldCandidate(local, domain) {
   return selectField(local, [
+    option => option.explicitPanel,
     ({ school }) => school.reason || school.probe,
     ({ school }) => school.kind !== 'policy',
     ({ school }) => school.requires,
@@ -240,7 +244,7 @@ function fieldPositions(survey, map, groups, options, challenged) {
   });
 }
 
-export function matchSchools(survey, groups, schools, fieldReferences) {
+export function evaluateSchools(survey, groups, schools, fieldReferences) {
   const map = new Map(groups.map(group => [group.topic.id, group]));
   const options = schools.map(school => fit(school, map, survey)).filter(Boolean);
   const local = fieldReferences.map(school => fit(school, map, survey)).filter(Boolean);
@@ -250,9 +254,14 @@ export function matchSchools(survey, groups, schools, fieldReferences) {
   const fallback = !specific && !options.length ? focusedIdea(survey, groups) : null;
   const match = challenged || (specific ? schoolReference(survey, groups, specific) : fallback);
   const overall = !candidate ? null : candidate === specific ? match : schoolReference(survey, groups, candidate);
-  const fields = fieldPositions(survey, map, groups, [...options, ...local], challenged);
+  const all = [...options, ...local];
+  const fields = fieldPositions(survey, map, groups, all, challenged);
   const source = match?.agreement[0].evidence.find(row => byCase.has(row.id));
   const domains = challenged?.domains || (source ? [domainOf.get(byCase.get(source.id).topic)] : []);
   const coverage = match?.coverage || fields.filter(field => domains.includes(field.id)).map(field => field.title);
-  return { match, fields, coverage, overall };
+  return { result: { match, fields, coverage, overall }, options: all };
+}
+
+export function matchSchools(survey, groups, schools, fieldReferences) {
+  return evaluateSchools(survey, groups, schools, fieldReferences).result;
 }

@@ -1,4 +1,4 @@
-import { answerLabel, byCase, decided, linkedCase, linkOutcome, otherLabels } from './surveyEvidence.js';
+import { answerLabel, byCase, decided, sideFor, linkedCase, linkOutcome, otherLabels } from './surveyEvidence.js';
 import { probes } from './surveyProbes.js';
 import { comparesAnswers } from './surveyRelations.js';
 import { personalCondition } from './surveyInquiries.js';
@@ -136,7 +136,7 @@ export function testedChoice(group, changed) {
   if (topic.id === 'justice' && test.kind === 'effect' && test.choice === 'yes' && changed) {
     return '威慑效果相同时，可以提前假释';
   }
-  const stress = topic.stress[original.side];
+  const stress = topic.stress[original.side || sideFor(original.item, original)];
   const condition = test.condition || (test.kind === 'role' ? topic.roleCondition
     : ['alternative', 'technical'].includes(trail[0].choice) ? stress[trail[0].choice].condition : stress[test.kind + 'Condition']);
   const prefix = test.kind === 'role' ? condition + '，' : condition + (changed ? '时，' : '，仍');

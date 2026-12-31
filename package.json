@@ -1,7 +1,7 @@
 {
   "name": "argument-chain-lab",
   "private": true,
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,9 @@
     "build:pages": "npm run build && node scripts/build-pages.mjs",
     "preview": "vite preview",
     "test": "node scripts/test-engine.mjs && node scripts/test-reason-continuation.mjs && node scripts/test-reader-contracts.mjs && node scripts/test-model-mutations.mjs && node scripts/test-formal-validator.mjs && node scripts/test-session-migration.mjs && node scripts/test-runtime-features.mjs && node scripts/test-contribution-pipeline.mjs && node scripts/validate-model.mjs && node scripts/validate-ideology-benchmark.mjs && node scripts/test-entertainment-matcher.mjs && node scripts/test-ux-integrity.mjs && node scripts/test-result-visuals.mjs && node scripts/test-stance-test.mjs && npm run verify:survey && node scripts/test-survey.mjs && node scripts/test-survey-contrasts.mjs && node scripts/test-report-sharing.mjs && node scripts/test-interview.mjs",
-    "verify:survey": "node scripts/validate-survey.mjs && node scripts/verify-survey.mjs",
+    "verify:survey": "node scripts/validate-survey.mjs && node scripts/verify-survey.mjs && npm run test:adaptive",
+    "test:adaptive": "node scripts/test-adaptive.mjs && node scripts/test-adaptive-special.mjs && node scripts/test-adaptive-references.mjs && node scripts/test-adaptive-roles.mjs",
+    "test:adaptive:simulation": "node scripts/test-adaptive-simulation.mjs",
     "review:questions": "node scripts/review-questions.mjs",
     "test:question-review": "node scripts/review-questions.mjs --html && node scripts/test-question-review.mjs",
     "verify:formal": "node scripts/verify-references.mjs",

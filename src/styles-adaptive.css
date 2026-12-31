@@ -1,0 +1,39 @@
+.home-center .adaptive-entry { margin-top: 12px; }
+.branch { max-width: 700px; line-height: 1.7; }
+.branch h1 { font-size: 28px; margin: 4px 0 18px; }
+.branch h2 { font-size: 21px; line-height: 1.55; margin: 8px 0 16px; }
+.branch-meta { color: var(--muted); font-size: 14px; }
+.branch p { color: var(--ink-soft); margin: 8px 0; white-space: pre-wrap; }
+.branch-question, .branch-record { border-top: 1px solid var(--line); padding: 24px 0; }
+.branch-choice, .branch-extra {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 11px 14px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.branch-choice:has(:checked), .branch-extra { background: #e9eefc; color: var(--blue); }
+.branch input { accent-color: var(--blue); flex-shrink: 0; margin: 0; width: 16px; height: 16px; }
+.branch textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  font: inherit;
+  margin-top: 14px;
+  background: transparent;
+  color: inherit;
+}
+.branch .survey-main:disabled { cursor: default; opacity: .5; }
+.branch summary { cursor: pointer; }
+.branch > .survey-link { margin: 12px 0; }
+.branch-result details { border-top: 1px solid var(--line); }
+.branch-result summary { padding: 13px 0; color: var(--blue); font-weight: 600; }
+.branch-result .branch-references { margin-top: 20px; }
+.branch-evidence { padding: 14px 0 22px; border-top: 1px dashed var(--line); }
+.branch-evidence fieldset { margin: 18px 0 0; border: none; padding: 0; min-width: 0; }
+.branch-evidence legend { font-weight: 600; margin-bottom: 6px; }
+.branch-special { margin-block: 24px; }

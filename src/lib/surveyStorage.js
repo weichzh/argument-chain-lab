@@ -1,3 +1,4 @@
+import { restoreSession } from './adaptive/session.js';
 import { clearReports } from './reportStorage.js';
 import { restoreSurvey } from './surveyState.js';
 
@@ -32,8 +33,11 @@ export function loadProgress(storage) {
   } catch {
     return { ...emptyProgress(), archive: stored };
   }
-  const visible = ['landing', 'skill', 'method'].includes(stored.view) || (survey && stored.view === 'survey');
+  const adaptive = restoreSession(stored.adaptive);
+  const visible = Boolean(adaptive && stored.view === 'adaptive') || ['landing', 'skill', 'method'].includes(stored.view) || (survey && stored.view === 'survey');
   const state = { ...emptyProgress(), survey, view: visible ? stored.view : 'landing' };
+  if (adaptive) state.adaptive = adaptive;
+  if (stored.adaptive && !adaptive) return { ...state, archive: stored };
   const hasRecords = stored.surveyArchive || stored.legacyArchive || stored.stanceTest || stored.modelVersion
     || stored.startedAt || stored.answerLog?.length || Object.keys(stored.policyResults || {}).length;
   if (source && !survey) return { ...state, archive: stored };

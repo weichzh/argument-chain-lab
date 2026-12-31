@@ -17,7 +17,11 @@ const files = unzipSync(await readFile('.tmp/argument-chain-lab-' + version + '-
 assert(files['.nojekyll']);
 assert(files['skills/stance-interview.zip']);
 const release = JSON.parse(strFromU8(files['release.json']));
+assert.equal(release.applicationVersion, version);
 assert.equal(release.modelSha256, createHash('sha256').update(files[release.modelFile]).digest('hex'));
+assert.equal(release.adaptiveEdition, 8);
+assert.match(release.adaptiveFile, /^assets\/adaptive-[\w-]+\.js$/);
+assert.equal(release.adaptiveSha256, createHash('sha256').update(files[release.adaptiveFile]).digest('hex'));
 
 assert(!Object.keys(files).some(name => name.includes('server/') || /\.env|\.map$|\.tmp|\.git\//.test(name)));
 const archivedText = /旧版|新版|旧题|逐题论证|题目列表|查看立场测试结果|AI 配置|legacy-tools|runtime-config|argument-chain-bank/;
@@ -168,6 +172,31 @@ async function verifyReading(page, site) {
   assert.equal(page.url(), site);
 }
 
+async function verifyAdaptive(page) {
+  await click(page, '分支问卷');
+  await page.getByRole('radio').first().check();
+  await click(page, '提交并继续');
+  for (const group of await page.locator('.branch-question').all()) {
+    await group.getByRole('radio').first().check();
+  }
+  await page.locator('[aria-labelledby="service"]').getByRole('radio', { name: /其他主张/ }).check();
+  await click(page, '提交并继续');
+  const multiple = page.locator('[aria-labelledby="service"] input[type="checkbox"]');
+  await multiple.nth(0).check();
+  await multiple.nth(1).check();
+  await page.reload();
+  assert(await multiple.nth(0).isChecked());
+  assert(await multiple.nth(1).isChecked());
+  for (const group of await page.locator('.branch-question:not([aria-labelledby="service"])').all()) {
+    await group.getByRole('radio').first().check();
+  }
+  await click(page, '提交并继续');
+  await click(page, '答题卡');
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).adaptive, key);
+  assert.deepEqual(stored.answers.service[1].parts, ['A', 'B']);
+  await click(page, '回到首页');
+}
+
 async function verifyOffline(browser) {
   const file = resolve('.tmp/argument-chain-lab-' + version + '.html');
   const site = pathToFileURL(file).href;
@@ -175,6 +204,7 @@ async function verifyOffline(browser) {
   const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 660 } });
   watch(page, site);
   await page.goto(site);
+  await verifyAdaptive(page);
   await click(page, '开始测试');
   await verifyReading(page, site);
   await page.evaluate(({ key, survey }) => {

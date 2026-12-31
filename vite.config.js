@@ -26,7 +26,10 @@ export default defineConfig({
     outDir: 'dist/client',
     chunkSizeWarningLimit: 600,
     rolldownOptions: {
-      output: { codeSplitting: { groups: [{ name: 'survey-bank', test: /src\/data\/survey(?:\/[^/]+)?\.json$/ }] } },
+      output: { codeSplitting: { groups: [
+        { name: 'survey-bank', test: /src\/data\/survey(?:\/[^/]+)?\.json$/ },
+        { name: 'adaptive', test: /src\/(?:lib\/adaptive\/|data\/adaptive\.json$)/ },
+      ] } },
     },
   },
 });

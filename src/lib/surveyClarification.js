@@ -46,7 +46,7 @@ function specific(item, index) {
 }
 
 export function clarificationPrompt(round, survey) {
-  const item = byTopic.get(round.topic).main;
+  const item = survey.adaptiveItems?.get(round.topic) || byTopic.get(round.topic).main;
   const { choice } = survey.answers[item.id];
   const last = round.trail.at(-1);
   if (!last) return choice === 'unsure' ? clarify(item) : specific(item, 0);

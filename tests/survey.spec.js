@@ -32,7 +32,7 @@ async function begin(page) {
     localStorage.setItem(key, JSON.stringify({ storageVersion: 10, view: 'landing', survey }));
   }, { key, survey: newSurvey('proposition') });
   await page.reload();
-  await expect(page.locator('main button')).toHaveText(['开始测试', '访谈 Skill', '完整方法论']);
+  await expect(page.locator('main button')).toHaveText(['开始测试', '分支问卷', '访谈 Skill', '完整方法论']);
   await click(page, '开始测试');
   await expect(page.locator('.survey-question')).toBeFocused();
   await expect(page.locator('#survey-prompt')).toHaveText('你支持吗？');
@@ -119,7 +119,7 @@ test('不能继续的历史答卷单独下载，重新答题和刷新均不混�
     localStorage.setItem(key, JSON.stringify({ ...record, survey: previous }));
   }, { key, previous });
   await page.reload();
-  await expect(page.locator('main button')).toHaveText(['开始测试', '访谈 Skill', '完整方法论']);
+  await expect(page.locator('main button')).toHaveText(['开始测试', '分支问卷', '访谈 Skill', '完整方法论']);
   expect(await saved(page)).toBeNull();
   await click(page, '完整方法论');
   await click(page, '本地数据');
