@@ -571,14 +571,86 @@ def from_survey(session, data):
     return new_state(session, True, [item], web)
 
 
+ADAPTIVE_KINDS = {"opening": 0, "followup": 1, "position": 2, "endorsement": 3, "check": 4}
+ADAPTIVE_LIMITS = {"opening": 1, "followup": 2, "position": 1, "endorsement": 1, "check": 1}
+
+
+def adaptive_move(row):
+    choice = row["choice"]
+    if row["note"]:
+        return "example"
+    if choice in {"U", "unsure"}:
+        return "uncertainty"
+    if choice == "I":
+        return "missing_fact"
+    if choice == "X":
+        return "clarify"
+    if choice in {"T", "different"}:
+        return "boundary"
+    if choice in {"M", "O", "W", "N"}:
+        return "own_reason"
+    if row["question"] == "这次的选择对你原来的主张有什么影响？" and choice == "D":
+        return "interpretation"
+    return "reason" if row["kind"] == "opening" else "conditional"
+
+
+def from_adaptive(session, data):
+    fields(data, {"schema", "version", "topic", "answers"})
+    topic = text(data.get("topic"), 48)
+    rows = data.get("answers")
+    check(isinstance(rows, list) and 1 <= len(rows) <= sum(ADAPTIVE_LIMITS.values()), "回答数量无效。")
+    counts = dict.fromkeys(ADAPTIVE_KINDS, 0)
+    kinds = []
+    for row in rows:
+        fields(row, ANSWERS)
+        check(row.keys() == ANSWERS and row["topic"] == topic, "请只导入一个主题的完整回答。")
+        kind = row["kind"]
+        check(isinstance(kind, str) and kind in ADAPTIVE_KINDS, "无法识别网页中的题目。")
+        counts[kind] += 1
+        kinds.append(ADAPTIVE_KINDS[kind])
+        text(row["question"], 300)
+        text(row["label"], 280)
+        choice = row["choice"]
+        check(isinstance(choice, str), "回答与题目不符。")
+        check(isinstance(row["situation"], str) and isinstance(row["note"], str), "题设或补充文字无效。")
+        if kind in {"opening", "followup"}:
+            check(fullmatch(r"[A-Z]{1,12}", choice), "回答与题目不符。")
+        else:
+            allowed = {"accepted"} if kind == "endorsement" else {"a", "b", "different", "unsure"}
+            check(choice in allowed and not row["note"] and not row["situation"], "核对记录无效。")
+    check(
+        kinds == sorted(kinds)
+        and kinds[0] == 0
+        and all(counts[kind] <= limit for kind, limit in ADAPTIVE_LIMITS.items()),
+        "回答顺序无效。",
+    )
+    original = rows[0]
+    last_branch = rows[counts["followup"]]
+    last = rows[-1]
+    scene = "\n".join(filter(None, (original["situation"], original["question"])))
+    item = {
+        "topic": topic,
+        "quote": original["label"],
+        "scene": scene if len(scene) <= 300 else original["question"],
+        "signal": "unsure" if original["choice"] == "U" else "said",
+    }
+    if original["choice"] not in {"U", "I", "T", "W", "N", "X", "M", "O", "S"}:
+        item["decision"] = original["label"]
+    web = {"version": 3, "answers": rows, "tested": [], "next": adaptive_move(last)}
+    if last_branch["choice"] == "S":
+        web["closure"] = "decline"
+    if last_branch["question"] == "这次的选择对你原来的主张有什么影响？" and last_branch["choice"] == "C":
+        web["closure"] = "independent"
+    return new_state(session, True, [item], web)
+
+
 def from_web(session, data):
     fields(data, {"schema", "version", "topic", "answers", "focus", "subject"})
-    if (
-        data.get("schema") == "stance-interview-topic"
-        and type(data.get("version")) is int
-        and data["version"] == 2
-    ):
-        return from_survey(session, data)
+    if data.get("schema") == "stance-interview-topic" and type(data.get("version")) is int:
+        if data["version"] == 3:
+            return from_adaptive(session, data)
+        if data["version"] == 2:
+            return from_survey(session, data)
     check(
         data.get("schema") == "stance-interview-topic"
         and "subject" not in data

@@ -5,13 +5,13 @@ import ReportWheel from './ReportWheel.jsx';
 import { DirectionMark } from './TopicMap.jsx';
 import { directionTone } from '../lib/reportSubjects.js';
 
-function FieldTendency({ field }) {
+function FieldTendency({ field, groups }) {
   if (!field.signals.length) return <span className={field.match ? 'field-signals' : 'field-unknown'}>{field.tendency}</span>;
   return <span className="field-signals">{field.signals.map(({ id, direction }) =>
-    <span key={id}><DirectionMark tone={directionTone(id, direction)} />{direction}</span>)}</span>;
+    <span key={id}><DirectionMark tone={directionTone(id, direction, groups)} />{direction}</span>)}</span>;
 }
 
-function FieldPositions({ fields, current, reader, highlight }) {
+function FieldPositions({ fields, current, reader, highlight, groups }) {
   return <div className="field-positions" role="group" aria-label="各领域倾向"
     onPointerLeave={() => highlight(null)} onBlur={() => highlight(null)}>
     {fields.map(field => <button key={field.id} type="button" id={'field-' + field.id} data-domain={field.id}
@@ -23,14 +23,14 @@ function FieldPositions({ fields, current, reader, highlight }) {
         reader.field(field.id, event.currentTarget);
       }}>
       <span className="field-title">{field.title}</span>
-      <FieldTendency field={field} />
+      <FieldTendency field={field} groups={groups} />
       {field.match && <strong className="field-school">{field.match.name}</strong>}
       <ArrowRight size={16} aria-hidden="true" />
     </button>)}
   </div>;
 }
 
-export default function ReportComposition({ cards, position, survey, onLocal, reader, continuation, children }) {
+export default function ReportComposition({ title, cards, position, survey, onLocal, reader, continuation, children }) {
   const { idea, groups, fields, overall } = position;
   const [focus, select] = useState(null);
   const [hovered, highlight] = useState(null);
@@ -41,13 +41,13 @@ export default function ReportComposition({ cards, position, survey, onLocal, re
     <div className="report-primary">
       <div className="school-heading">
         <div className="position-title">
-          <h1 tabIndex={-1}>立场</h1>
+          <h1 tabIndex={-1}>{title || '立场'}</h1>
           {overall ? <button type="button" id="overall" className="overall-school"
             onClick={event => reader.start({ kind: 'overall' }, event.currentTarget)}>
             跨领域参照<strong>{overall.name}</strong>
           </button> : <span className="overall-missing">暂未找到跨领域参照</span>}
         </div>
-        {empty ? <p>{idea}</p> : <FieldPositions fields={fields} current={current} reader={reader} highlight={highlight} />}
+        {empty ? <p>{idea}</p> : <FieldPositions groups={groups} fields={fields} current={current} reader={reader} highlight={highlight} />}
       </div>
       {empty ? continuation : <ReportActions cards={cards} field={field}
           survey={survey} onLocal={onLocal} continuation={continuation} />}

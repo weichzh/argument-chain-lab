@@ -10,7 +10,7 @@ function definition(school, map, survey) {
   const option = school.alternative;
   if (!option || map.get('labour').trail.at(-1)?.choice !== 'required') return school;
   const ownership = map.get('ownership');
-  if (ownership.status !== 'varied' || ownership.side) return school;
+  if ((ownership.status !== 'varied' && !survey.workerOwnership) || ownership.side) return school;
   if (!option.declined.every(id => survey.answers[id]?.choice === 'no')) return school;
   return { ...school, ...option, details: [] };
 }
@@ -38,10 +38,18 @@ function rejectsCore(group, school) {
   return !representatives && group.trail.some(row => row.choice === 'consent');
 }
 
-function candidate(school, map, survey) {
+function candidate(school, map, survey, supportsCore) {
   const core = Object.keys(school.core).map(id => map.get(id));
+  const distinction = school.distinction && meetsProbe(survey, school.distinction) ? school.distinction : null;
+  const test = school.probe || distinction;
+  const testedTopic = school.reason?.topic || (school.requires === 'power.3' ? 'power' : test && probes[test[0]].topic);
+  const supported = core.every(group => {
+    const testedChange = survey.adaptive && group.topic.id === testedTopic && group.status === 'conditional'
+      && !group.clarified?.conditional && group.trail.some(row => ['effect', 'mandate', 'minimum'].includes(row.kind));
+    return supportsCore(testedChange ? { ...group, status: group.responseStatus } : group, school.core[group.topic.id]);
+  });
   if (!admitsReference({
-    supported: core.every(group => expressed(group, school.core[group.topic.id])),
+    supported,
     distinguished: distinguished(school, map, survey),
     excluded: Boolean(school.excludes && meetsProbe(survey, school.excludes)),
     rejected: core.some(group => rejectsCore(group, school)),
@@ -51,16 +59,33 @@ function candidate(school, map, survey) {
   const reservations = related.filter(group => !supports.includes(group));
   const domains = new Set(core.map(group => domainOf.get(group.topic.id)));
   const field = school.field || (domains.size === 1 ? domains.values().next().value : null);
-  return { school, core, supports, reservations, field };
+  const explicitPanel = survey.expertPanel && school.requires === 'power.3';
+  const qualifiedMinimum = survey.adaptive && distinction?.[0] === 'minimum' && distinction[1] === 'yes';
+  return { school, core, supports, reservations, field, explicitPanel, qualifiedMinimum };
+}
+
+function evaluate(template, map, survey, supportsCore) {
+  const school = definition(template, map, survey);
+  if (school.otherBasis) {
+    const specific = candidate({ ...school, ...school.otherBasis }, map, survey, supportsCore);
+    if (specific) return specific;
+  }
+  return candidate(school, map, survey, supportsCore);
 }
 
 export function fit(template, map, survey) {
-  const school = definition(template, map, survey);
-  if (school.otherBasis) {
-    const specific = candidate({ ...school, ...school.otherBasis }, map, survey);
-    if (specific) return specific;
+  if (survey.adaptive && template.distinction) {
+    const [probe] = template.distinction;
+    const competingOwnership = probe === 'ownership' && map.get('workplace').side === 'a'
+      && (survey.workerOwnership || map.get('ownership').side === 'a');
+    if ((probe === 'minimum' || competingOwnership) && !meetsProbe(survey, template.distinction)) return null;
   }
-  return candidate(school, map, survey);
+  return evaluate(template, map, survey, expressed);
+}
+
+export function preliminaryFit(school, map, survey) {
+  if (school.distinction?.[0] === 'minimum' && probeResponse(survey, 'minimum') === 'no') return null;
+  return evaluate(school, map, survey, (group, side) => group.side === side && group.status === 'aligned');
 }
 
 export function sparseAnswers(groups) {
@@ -79,8 +104,9 @@ export function overallCandidate(options, groups, challenged) {
     sparse, challenged,
   });
   const limited = new Set(groups.map(group => linkOutcome(group.round)?.limited).filter(Boolean));
-  const retained = ({ core }) => retainsOverall({
-    settled: core.every(group => ['aligned', 'explained'].includes(group.status)),
+  const retained = ({ core, qualifiedMinimum }) => retainsOverall({
+    settled: core.every(group => ['aligned', 'explained'].includes(group.status)
+      || (qualifiedMinimum && group.topic.id === 'income' && group.status === 'conditional' && group.clarified?.confirmed)),
     withheld: core.some(group => group.trail.some(withholdsJudgment)),
     limited: core.some(group => limited.has(group.topic.id)),
   });

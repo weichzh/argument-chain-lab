@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import { newSurvey, reduceSurvey } from '../lib/surveyState.js';
+import { useEffect, useState } from 'react';
+import { emptySession } from '../lib/adaptive/session.js';
 import { clearProgress, emptyProgress, loadProgress, STORAGE_KEY } from '../lib/surveyStorage.js';
 
 const methodLink = () => /^#method(?:-|$)/.test(location.hash);
 
 function page(state, view) {
-  if (view === 'survey' && !state.survey) return { ...state, view, survey: newSurvey() };
+  if (view === 'adaptive' && !state.adaptive) return { ...state, view, adaptive: emptySession() };
   return state.view === view ? state : { ...state, view };
 }
 
@@ -16,7 +16,7 @@ function initialProgress(destination) {
   } catch {
     progress = emptyProgress();
   }
-  if (destination === 'survey') return page(progress, 'survey');
+  if (destination === 'adaptive') return page(progress, 'adaptive');
   if (destination === 'home') return page(progress, 'landing');
   return methodLink() ? page(progress, 'method') : progress;
 }
@@ -51,13 +51,6 @@ export function useSurveySession(destination) {
     syncMethodLink(view);
     setState(previous => page(previous, view));
   };
-  const send = useCallback(event => {
-    setState(previous => {
-      if (previous.view !== 'survey') return previous;
-      const survey = reduceSurvey(previous.survey, event);
-      return survey === previous.survey ? previous : { ...previous, survey };
-    });
-  }, []);
   const clear = () => {
     try {
       clearProgress(localStorage, sessionStorage);
@@ -68,5 +61,6 @@ export function useSurveySession(destination) {
       return false;
     }
   };
-  return { state, navigate, send, clear, error };
+  const update = adaptive => setState(previous => ({ ...previous, adaptive }));
+  return { state, navigate, update, clear, error };
 }

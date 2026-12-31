@@ -8,7 +8,7 @@ const chapters = [
   ['contrast', '对照检验', '用两种解释设计下一问', Contrast],
   ['conflict', '冲突与例外', '把决定权和结果分开', Conflict],
   ['comparison', '价值的可比性', '必须作决定，也可以保留两种理由', Comparison],
-  ['revision', '反例与修订', '让访谈者的推测也接受检验', Revision],
+  ['revision', '反例与修订', '用反例检验访谈者的解释', Revision],
   ['references', '流派与制度', '一个名称能概括哪些判断', References],
   ['practice', '访谈步骤', '自己做一次访谈', Practice],
   ['tools', '网页与 Skill', '同一方法的两种用法', Tools],
@@ -35,7 +35,7 @@ function MethodContents({ active }) {
   </nav>;
 }
 
-export default function MethodPage({ onTest, started }) {
+export default function MethodPage({ onTest, started, completed }) {
   const [active, setActive] = useState(chapters[0][0]);
   useLayoutEffect(() => {
     const link = document.getElementById(location.hash.slice(1));
@@ -71,7 +71,7 @@ export default function MethodPage({ onTest, started }) {
         <h2 id={'method-' + id} tabIndex={-1}>{title}</h2><Chapter />
       </section>)}
       <footer>
-        <button className="survey-main" type="button" onClick={onTest}>{started ? '继续测试' : '开始测试'}<ArrowRight size={17} /></button>
+        <button className="survey-main" type="button" onClick={onTest}>{completed ? '查看答卷' : started ? '继续测试' : '开始测试'}<ArrowRight size={17} /></button>
         <a href="#method">回到开头<ArrowUp size={15} /></a>
       </footer>
     </article>

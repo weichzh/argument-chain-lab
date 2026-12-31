@@ -21,8 +21,8 @@ npm run test:release
 `npm run test:release` 会校验题库和推测规则，检查 Pages 压缩包在项目子目录中的行为，断网核对单文件版的阅读、下载和续答，再对实际构建运行浏览器测试。独立的兼容性测试在另一站点运行，测试夹具不进入发布目录。
 
 - 从首页分别进入测试、访谈 Skill 和完整方法论，核对手机排版、章节链接和页面刷新。切换方法论中的示例回答后，正式答卷保持原状。
-- 完成初答、压力测试和推测核对。检查修订原答、假设下的不同选择和保留意见分别呈现。
+- 完成初答、制度相关的追问和流派核对。检查改答后只保留适用的回答和核对依据。
 - 检查完整报告能在本地保存和取回。用干净浏览器打开分享链接，核对分享范围及独立答题。检查导出图片和单题文件。
-- 核对 `release.json` 的 `applicationVersion`、`modelVersion`、`sourceCommit` 和 `sourceDirty`。核验 `modelFile` 指向的问卷文件与 `modelSha256` 一致。
+- 核对 `release.json` 的 `applicationVersion`、`modelVersion`、`sourceCommit` 和 `sourceDirty`。核验 `adaptiveEdition`，并核对问卷和评分模型文件与各自的 SHA-256 摘要一致。
 
 正式发布从干净且已推送的提交构建。获授权完成部署后，在实际站点复核版本文件、资源路径和关键操作。区分本地验收和线上验收。

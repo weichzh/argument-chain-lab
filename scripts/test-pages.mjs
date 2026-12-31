@@ -8,19 +8,25 @@ import { pathToFileURL } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import jsQR from 'jsqr';
 import { chromium } from 'playwright';
-import { legacyHash, legacyReport, reportFixture } from './lib/survey/report-fixtures.mjs';
+import { legacyHash, legacyReport } from './lib/survey/report-fixtures.mjs';
 import { decodeReport, encodeReport, publicReport } from '../src/lib/reportSnapshot.js';
-import { byTopic, directFormat, surveyVersion } from '../src/lib/surveyBank.js';
+import { replayAdaptive } from '../tests/fixtures/replayAdaptive.js';
+import roles from '../tests/fixtures/adaptive-roles.json' with { type: 'json' };
+import { surveyVersion } from '../src/lib/surveyBank.js';
 
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 const files = unzipSync(await readFile('.tmp/argument-chain-lab-' + version + '-pages.zip'));
 assert(files['.nojekyll']);
 assert(files['skills/stance-interview.zip']);
 const release = JSON.parse(strFromU8(files['release.json']));
+assert.equal(release.applicationVersion, version);
 assert.equal(release.modelSha256, createHash('sha256').update(files[release.modelFile]).digest('hex'));
+assert.equal(release.adaptiveEdition, 8);
+assert.match(release.adaptiveFile, /^assets\/adaptive-[\w-]+\.js$/);
+assert.equal(release.adaptiveSha256, createHash('sha256').update(files[release.adaptiveFile]).digest('hex'));
 
 assert(!Object.keys(files).some(name => name.includes('server/') || /\.env|\.map$|\.tmp|\.git\//.test(name)));
-const archivedText = /旧版|新版|旧题|逐题论证|题目列表|查看立场测试结果|AI 配置|legacy-tools|runtime-config|argument-chain-bank/;
+const archivedText = /分支问卷|旧版|新版|旧题|逐题论证|题目列表|查看立场测试结果|AI 配置|legacy-tools|runtime-config|argument-chain-bank/;
 assert(!Object.keys(files).some(name => /(^|\/)(bank|archive|tests)\/|runtime-config/.test(name)));
 for (const [name, data] of Object.entries({ ...files, ...unzipSync(files['skills/stance-interview.zip']) })) {
   if (/\.(html|js|css|md|py|json)$/.test(name)) assert(!archivedText.test(strFromU8(data)), name);
@@ -44,7 +50,8 @@ const server = createServer((req, res) => {
 });
 
 const privateText = '只应出现在本机原答中的个人补充';
-const survey = reportFixture('no', privateText);
+const survey = replayAdaptive(roles.find(role => role.name === '主张专家考核的工程师'));
+survey.notes['power:0'] = privateText;
 assert.equal(release.modelVersion, surveyVersion);
 const key = 'argument-chain-lab:progress:v10';
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
@@ -97,7 +104,7 @@ async function verifyPages(browser, site) {
   await page.goto(site + 'index.html?ref=private');
   await page.locator('.survey-homepage').waitFor();
   await page.evaluate(({ key, survey }) => {
-    localStorage.setItem(key, JSON.stringify({ storageVersion: 10, interviewOnly: true, view: 'survey', survey }));
+    localStorage.setItem(key, JSON.stringify({ storageVersion: 10, view: 'adaptive', adaptive: survey }));
   }, { key, survey });
   await page.reload();
   await click(page, '分享报告');
@@ -108,7 +115,7 @@ async function verifyPages(browser, site) {
   assert(url.startsWith(site + '#report=2.'));
   const card = decodeReport(new URL(url).hash);
   assert.deepEqual(card, publicReport(survey));
-  assert.deepEqual(card, { headline: '政治制度 · 开明专制', agreement: legacyReport.agreement });
+  assert.equal(card.headline, '政治制度 · 技术官僚主义');
   const fields = JSON.parse(Buffer.from(new URL(url).hash.split('.')[1], 'base64url').toString());
   assert.deepEqual(fields, [card.headline, card.agreement]);
   assert(!JSON.stringify(card).includes(privateText));
@@ -118,7 +125,7 @@ async function verifyPages(browser, site) {
   await friend.locator('.shared-report').waitFor();
   await friend.reload();
   assert.equal(await friend.locator('.shared-domain').textContent(), '政治制度');
-  assert.equal(await friend.locator('h1').textContent(), '开明专制');
+  assert.equal(await friend.locator('h1').textContent(), '技术官僚主义');
   assert.equal(await friend.locator('h1').getAttribute('aria-label'), card.headline);
   assert.equal(await friend.locator('.shared-agreement p').textContent(), card.agreement);
   assert.equal(await friend.locator('.report-wheel, details, .report-evidence, .survey-data').count(), 0);
@@ -129,7 +136,7 @@ async function verifyPages(browser, site) {
   assert(!text.includes(legacyReport.limit) && !text.includes(legacyReport.idea));
   assert.equal(await friend.evaluate(() => localStorage.length), 0);
   await click(friend, '我也来测');
-  await friend.locator('.survey-question').waitFor();
+  await friend.locator('.branch-question').waitFor();
   assert.equal(friend.url(), site);
   await verifyReading(friend, site);
   assert(!requests.some(path => path.startsWith(base + 'bank/')));
@@ -139,15 +146,13 @@ async function verifyPages(browser, site) {
 }
 
 async function verifyReading(page, site) {
-  const first = byTopic.get('power').main;
-  assert.equal(await page.locator('#survey-prompt').innerText(), first.statement);
-  assert.deepEqual(await page.locator('.survey-options button > span:nth-child(2)').allTextContents(), Object.values(first.options));
-  await click(page, first.options.a);
+  assert.equal(await page.locator('.branch-question h2').innerText(), '你主张怎样安排全国政府？');
+  await page.getByLabel('不设常设全国政府', { exact: true }).check();
+  await click(page, '提交并继续');
   await click(page, '回到首页');
-  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).survey, key);
-  assert.equal(saved.version, release.modelVersion);
-  assert.equal(saved.format, directFormat);
-  assert.equal(saved.answers[first.id].choice, 'a');
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).adaptive, key);
+  assert.equal(saved.edition, release.adaptiveEdition);
+  assert.equal(saved.answers.power[0].symbol, 'C');
   await click(page, '访谈 Skill');
   const zip = page.waitForEvent('download');
   await page.getByRole('link', { name: '下载访谈 Skill' }).click();
@@ -156,16 +161,41 @@ async function verifyReading(page, site) {
   await click(page, '完整方法论');
   await page.locator('.method-page').waitFor();
   assert.equal(page.url(), site + '#method');
-  await click(page, '支持');
-  assert.match(await page.locator('.example-follow').innerText(), /适用于哪些情况/);
+  await click(page, '仍然接受');
+  assert.match(await page.locator('.example-follow').innerText(), /处境相同的政府/);
   await page.goto(site + '#method-comparison');
   await page.reload();
   await page.locator('#method-comparison').waitFor();
   assert.match(await page.locator('h2#method-comparison').innerText(), /两种理由/);
   await click(page, '回到首页');
   await click(page, '继续测试');
-  assert.equal(await page.locator('#survey-prompt').innerText(), byTopic.get('local').main.statement);
+  assert.equal(await page.locator('.branch-question h2').innerText(), '不设常设全国政府时，各地怎样处理公共事务？');
   assert.equal(page.url(), site);
+}
+
+async function verifyAdaptive(page) {
+  await click(page, '开始测试');
+  await page.getByRole('radio').first().check();
+  await click(page, '提交并继续');
+  for (const group of await page.locator('.branch-question').all()) {
+    await group.getByRole('radio').first().check();
+  }
+  await page.locator('[aria-labelledby="service"]').getByRole('radio', { name: /其他主张/ }).check();
+  await click(page, '提交并继续');
+  const multiple = page.locator('[aria-labelledby="service"] input[type="checkbox"]');
+  await multiple.nth(0).check();
+  await multiple.nth(1).check();
+  await page.reload();
+  assert(await multiple.nth(0).isChecked());
+  assert(await multiple.nth(1).isChecked());
+  for (const group of await page.locator('.branch-question:not([aria-labelledby="service"])').all()) {
+    await group.getByRole('radio').first().check();
+  }
+  await click(page, '提交并继续');
+  await click(page, '答题卡');
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).adaptive, key);
+  assert.deepEqual(stored.answers.service[1].parts, ['A', 'B']);
+  await click(page, '回到首页');
 }
 
 async function verifyOffline(browser) {
@@ -175,10 +205,14 @@ async function verifyOffline(browser) {
   const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 660 } });
   watch(page, site);
   await page.goto(site);
-  await click(page, '开始测试');
+  await verifyAdaptive(page);
+  await click(page, '继续测试');
+  await click(page, '答题卡');
+  page.once('dialog', dialog => dialog.accept());
+  await click(page, '重新测试');
   await verifyReading(page, site);
   await page.evaluate(({ key, survey }) => {
-    localStorage.setItem(key, JSON.stringify({ storageVersion: 10, view: 'survey', survey }));
+    localStorage.setItem(key, JSON.stringify({ storageVersion: 10, view: 'adaptive', adaptive: survey }));
   }, { key, survey });
   await page.reload();
   await click(page, '分享报告');

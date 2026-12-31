@@ -94,7 +94,7 @@ export default function LocalDataPanel({ state, hasProgress, onReport, onClear, 
       <SavedReports onReport={onReport} />
       <section className="local-entry">
         <h3>答题进度</h3>
-        <p>{hasProgress ? '下载文件包括本次测试已提交的回答、原话和推测记录。' : '还没有提交回答。'}</p>
+        <p>{hasProgress ? '下载文件包括本机保存的回答、补充说明和未提交的草稿。' : '还没有提交回答。'}</p>
         <button type="button" onClick={() => downloadProgress(progress)} disabled={!hasProgress}><Download size={16} />下载本地进度</button>
       </section>
       <ArchiveDownload archive={archive} />

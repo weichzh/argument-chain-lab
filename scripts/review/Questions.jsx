@@ -1,132 +1,85 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
-import { reportDomains } from '../../src/data/reportDomains.js';
-import { byTopic, surveyVersion, topics } from '../../src/lib/surveyBank.js';
-import { answerLabel } from '../../src/lib/surveyEvidence.js';
-import { inquiries } from '../../src/lib/surveyInquiries.js';
-import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey } from '../../src/lib/surveyState.js';
-import { casePrompt } from '../../src/lib/surveyPrompts.js';
-import { reportGroup, spoken, tendency } from '../../src/lib/surveyReport.js';
-import { pressureSummary } from '../../src/lib/surveySummary.js';
-import SurveyQuestion from '../../src/components/SurveyQuestion.jsx';
-import { inquiryExample } from '../lib/survey/inquiry-example.mjs';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import Question from '../../src/components/SurveyQuestion.jsx';
+import { addChoice, allowed, edition, questionAt, selection, topics } from '../../src/lib/adaptive/engine.js';
+import { examples } from './contexts.js';
 import '../../src/styles-base.css';
 import '../../src/styles-survey.css';
-import '../../src/styles-questions.css';
+import '../../src/styles-adaptive.css';
 import './questions.css';
 
-const sections = reportDomains.flatMap(domain => domain.sections.map(section => ({
-  label: domain.title + ' · ' + section.title, ids: Object.keys(section.topics),
-})));
-const ids = sections.flatMap(section => section.ids);
+const blank = { key: '', more: false, note: '' };
 
-function SourceQuestions({ topic, survey }) {
-  const items = [...topic.openingCases, ...topic.cases.filter(item => !topic.openingCases.includes(item))];
-  return <details className="review-originals">
-    <summary>查看补答情境（{items.length}）</summary>
-    {items.map(item => <p key={item.id}>
-      <span>{item.id}
-        {survey.answers[item.id] ? <b>{answerLabel(survey.answers[item.id])}</b> : '补答'}
-      </span>
-      {item.statement}
-    </p>)}
-  </details>;
-}
-
-function Outcome({ survey, topic, back, restart }) {
-  const group = reportGroup(survey, topic, false);
-  const summary = pressureSummary(group);
-  const rows = [...group.details, ...group.checks];
-  return <section className="review-result">
-    <div className="question-status">{back}<p className="survey-count">本组结果</p></div>
-    <h1>{tendency(group)}</h1>
-    {group.main && <p>初答 · {answerLabel(group.main)}</p>}
-    <p>{summary || '本次在这里停止，没有确认新的理由。'}</p>
-    <details>
-      <summary>回看这组追问（{rows.length}）</summary>
-      {rows.map(row => <p key={row.id}>
-        {row.scene}{row.question}<b>{spoken(row)}</b>
-        {row.note && row.choice !== 'own' && <q>{row.note}</q>}
-      </p>)}
-    </details>
-    <button className="survey-main" type="button" onClick={restart}><RotateCcw size={17}/>重新试答</button>
+function Trial({ id, prior }) {
+  const [steps, setSteps] = useState([]);
+  const [draft, setDraft] = useState(blank);
+  const panel = useRef(null);
+  const history = steps.at(-1)?.history || prior;
+  const { card, why } = questionAt(history, id, steps.length);
+  useLayoutEffect(() => {
+    if (steps.length || draft.key) panel.current.focus();
+  }, [steps]);
+  const submit = event => {
+    event.preventDefault();
+    const choice = selection(history, card, draft.key, draft.more);
+    setSteps([...steps, { history: addChoice(history, card, ...choice), draft, question: card.q }]);
+    setDraft(blank);
+  };
+  const back = () => {
+    setDraft(steps.at(-1).draft);
+    setSteps(steps.slice(0, -1));
+  };
+  return <section ref={panel} tabIndex={-1} className="branch review-trial">
+    {steps.length > 0 && <button type="button" className="survey-link" onClick={back}>上一步</button>}
+    {card ? <form onSubmit={submit}>
+      <Question card={card} draft={draft} update={setDraft} history={history} />
+      <button type="submit" className="survey-main" disabled={!allowed(card).includes(draft.key)}>提交并继续</button>
+    </form> : <div className="review-result">
+      <h1>本组结果</h1>
+      {steps.map(({ question, draft }, index) => <section key={index}>
+        <h2>{question}</h2>
+        <p>{history[id][index].text}</p>
+        {draft.note && <p>{draft.note}</p>}
+      </section>)}
+      <p>{why}</p>
+      <button type="button" className="survey-main" onClick={() => { setSteps([]); setDraft(blank); }}>重新试答</button>
+    </div>}
   </section>;
 }
 
-function example(id, side) {
-  if (side === 'main') return { id, route: side, steps: [newSurvey()] };
-  return { id, route: side, steps: [inquiryExample(id, side)] };
-}
-
-const both = id => inquiries.get(id).grid ? 'grid' : 'mixed';
-
-function Trial() {
-  const [{ id, route, steps }, setTrial] = useState(() => example('ownership', 'main'));
-  const topic = byTopic.get(id);
-  const entry = inquiries.get(id);
-  const panel = useRef(null);
-  const moveToQuestion = useRef(false);
-  const survey = steps.at(-1);
-  const opening = route === 'main' && survey.phase === 'opening';
-  const prompt = opening ? casePrompt(topic.main) : currentPrompt(survey);
-  const index = ids.indexOf(id);
-  const choose = key => setTrial(example(key, route === 'main' ? 'main' : both(key)));
-  function submit(event) {
-    if (!opening) return show([...steps, reduceSurvey(survey, event)]);
-    const initial = restoreSurvey({
-      ...survey, phase: 'initial', answers: { [event.id]: { choice: event.choice, note: event.note } },
-    });
-    show([...steps, reduceSurvey(initial, { type: 'pressure', topic: id })]);
-  }
-  function show(history) {
-    moveToQuestion.current = true;
-    setTrial({ id, route, steps: history });
-  }
-  useLayoutEffect(() => {
-    if (!moveToQuestion.current) return;
-    moveToQuestion.current = false;
-    panel.current.focus({ preventScroll: true });
-    if (panel.current.getBoundingClientRect().top < 0) panel.current.scrollIntoView();
-  }, [steps]);
-  const back = steps.length > 1 && <button className="survey-previous" type="button" aria-label="上一步"
-    title="上一步" onClick={() => show(steps.slice(0, -1))}><ArrowLeft size={19}/></button>;
-  return <main className="review-layout">
-    <aside>
-      <label htmlFor="review-topic">议题</label>
-      <div className="review-topics">
-        <select id="review-topic" value={id} onChange={event => choose(event.target.value)}>
-          {sections.map(section => <optgroup key={section.label} label={section.label}>
-            {section.ids.map(key => <option key={key} value={key}>{byTopic.get(key).title}</option>)}
-          </optgroup>)}
-        </select>
-        <button type="button" aria-label="上一议题" title="上一议题" disabled={!index}
-          onClick={() => choose(ids[index - 1])}><ChevronLeft size={19}/></button>
-        <button type="button" aria-label="下一议题" title="下一议题" disabled={index === ids.length - 1}
-          onClick={() => choose(ids[index + 1])}><ChevronRight size={19}/></button>
-      </div>
-      <label htmlFor="review-route">试答内容</label>
-      <select id="review-route" value={route} onChange={event => setTrial(example(id, event.target.value))}>
-        <option value="main">初答和追问</option>
-        <optgroup label="情境判断示例">
-          <option value={both(id)}>两项都支持</option>
-          {['a', 'b'].map(side => <option key={side} value={side}>{entry.directions[side]}</option>)}
-        </optgroup>
-      </select>
-      <SourceQuestions key={id} topic={topic} survey={survey} />
-    </aside>
-    <div ref={panel} tabIndex={-1} className="review-trial">
-      {prompt ? <SurveyQuestion key={prompt.id} survey={survey} prompt={prompt} inSheet={false}
-        rememberDraft={false} back={back} send={submit} />
-        : <Outcome topic={topic} survey={survey} back={back} restart={() => show(steps.slice(0, 1))} />}
-    </div>
-  </main>;
-}
-
 function Review() {
+  const [id, setId] = useState(topics[0].id);
+  const [route, setRoute] = useState(0);
+  const index = topics.findIndex(topic => topic.id === id);
+  const routes = examples.get(id);
+  const prior = routes[route];
+  const choose = next => { setId(next); setRoute(0); };
   return <div className="survey-app review-app">
-    <header><strong>题库审阅</strong><span>{topics.length} 个议题 · {surveyVersion}</span><span>试答不保存</span></header>
-    <Trial />
+    <header><strong>题库审阅</strong><span>{topics.length} 个议题 · 第 {edition} 稿</span><span>试答不保存</span></header>
+    <main className="review-layout">
+      <aside>
+        <label htmlFor="review-topic">议题</label>
+        <div className="review-topics">
+          <select id="review-topic" value={id} onChange={event => choose(event.target.value)}>
+            {topics.map(topic => <option key={topic.id} value={topic.id}>{topic.ix} · {topic.title}</option>)}
+          </select>
+          <button type="button" aria-label="上一议题" disabled={!index} onClick={() => choose(topics[index - 1].id)}><ChevronLeft /></button>
+          <button type="button" aria-label="下一议题" disabled={index === topics.length - 1} onClick={() => choose(topics[index + 1].id)}><ChevronRight /></button>
+        </div>
+        <label htmlFor="review-route">前置回答</label>
+        <select id="review-route" value={route} onChange={event => setRoute(Number(event.target.value))}>
+          {routes.map((item, i) => <option key={i} value={i}>{i + 1} · {Object.values(item).flat().map(row => row.text).join(' → ') || '无前置回答'}</option>)}
+        </select>
+        {Object.keys(prior).length > 0 && <details className="review-originals" key={id + route}>
+          <summary>查看前置问题</summary>
+          {Object.entries(prior).flatMap(([name, rows]) => rows.map((row, stage) => <p key={name + stage}>
+            {questionAt(prior, name, stage).card.q}<b>{row.text}</b>
+          </p>))}
+        </details>}
+      </aside>
+      <Trial key={id + route} id={id} prior={prior} />
+    </main>
   </div>;
 }
 

@@ -1,37 +1,40 @@
 import React, { useState } from 'react';
-import { byTopic } from '../lib/surveyBank.js';
-import { promptAt, startRound } from '../lib/surveyPrompts.js';
 
-const example = {
-  answers: {
-    'power.1': { choice: 'yes', note: '' },
-    'power.2': { choice: 'no', note: '' },
-    'power.3': { choice: 'yes', note: '' },
+const responses = [
+  {
+    label: '仍然接受',
+    interpretation: '当事人在有禁令的情况下仍接受免于改选。他完全可能同时反对禁令。',
+    follow: '你是接受这一次免于改选，还是认为处境相同的政府都可以免于改选？',
   },
-};
-const interpretations = {
-  no: '“只要民生改善就可以免于改选”解释不了这两次回答。还需确认，改变判断的是禁令本身、它带来的后果，还是当事人重新考虑了原题。',
-  yes: '当事人在有禁令的情况下仍接受免于改选。他完全可能同时反对禁令。还要确认他只接受这一例、允许其他做法，还是要求同类情形一律如此。',
-  unsure: '当事人没有在新情境中作出取舍。可以先请他指出缺少的事实，或说明哪些理由让他为难。目前只知道他支持原题中的安排。',
-  reject: '先停在题设。也许当事人怀疑禁止批评后还能否持续改善民生。除非他自己这样解释，否则连这个理由也只能算猜测。',
-};
+  {
+    label: '不再接受',
+    interpretation: '“只要民生改善就可以免于改选”解释不了这两次回答。',
+    follow: '改变判断的是禁令本身、它带来的后果，还是你重新考虑了原题？',
+  },
+  {
+    label: '还没想好',
+    interpretation: '当事人没有在新情境中作出取舍。目前只知道他支持原题中的安排。',
+    follow: '你还想知道哪些事实，或者有哪些理由需要再比较？',
+  },
+  {
+    label: '不接受题设',
+    interpretation: '当事人可能怀疑禁止批评后还能否持续改善民生。先请他指出自己不接受的条件。',
+    follow: '你觉得哪项条件无法与其他条件同时成立？',
+  },
+];
 
 export default function MethodExample() {
-  const [choice, setChoice] = useState('no');
-  const round = startRound(example, byTopic.get('power'), false);
-  const question = promptAt(round, example);
-  const trail = [{ kind: question.kind, choice, note: '' }];
-  const follow = promptAt({ ...round, trail }, example);
+  const [choice, setChoice] = useState(responses[1]);
   return <figure className="method-example">
     <figcaption>对照示例<span>切换示例回答，不计入答卷</span></figcaption>
-    <p>{question.scene}{question.question}</p>
+    <p>政府仍然改善民生，但现在禁止居民公开批评政府。你还接受这届政府免于改选吗？</p>
     <div className="example-options" role="group" aria-label="示例回答">
-      {Object.entries(question.options).map(([value, label]) =>
-        <button key={value} type="button" aria-pressed={choice === value} onClick={() => setChoice(value)}>{label}</button>)}
+      {responses.map(response =>
+        <button key={response.label} type="button" aria-pressed={choice === response} onClick={() => setChoice(response)}>{response.label}</button>)}
     </div>
     <div aria-live="polite" aria-atomic="true">
-      <p>{interpretations[choice]}</p>
-      <p className="example-follow">{follow ? <>网页接着问「{follow.question}」</> : '网页在这里结束这组追问。'}</p>
+      <p>{choice.interpretation}</p>
+      <p className="example-follow">可以接着问「{choice.follow}」</p>
     </div>
   </figure>;
 }

@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Search, Download, Ellipsis, FileText, ListChecks, MessagesSquare, RefreshCcw, X } from 'lucide-react';
+import { Search, Download, ListChecks, X } from 'lucide-react';
 import { download } from '../lib/reportDownload.js';
 import { surveyText } from '../lib/surveyReport.js';
 
@@ -22,7 +22,7 @@ export function ReportSheet({ title, onDismiss, children }) {
   </dialog>;
 }
 
-export function ReportFooter({ survey, count, reader, check, checkTitle, restart, onSkill, onMethod }) {
+export function ReportFooter({ survey, count, reader, check }) {
   const save = <button type="button" onClick={() => download('political-choices.txt', surveyText(survey))}>
     <Download size={16} />下载报告
   </button>;
@@ -31,20 +31,9 @@ export function ReportFooter({ survey, count, reader, check, checkTitle, restart
     <button type="button" id="report-directory" onClick={event => reader.start({ kind: 'index' }, event.currentTarget)}>
       <Search size={16} aria-hidden="true" />依据与原答
     </button>
-    {checkTitle && <button type="button" aria-haspopup="dialog" onClick={check}>
-      <ListChecks size={17} aria-hidden="true" />{checkTitle}
+    {check && <button type="button" aria-haspopup="dialog" onClick={check}>
+      <ListChecks size={17} aria-hidden="true" />核对记录
     </button>}
-    {restart ? <>
-      <button type="button" className="report-options" popoverTarget="report-more" aria-label="更多操作" title="更多操作">
-        <Ellipsis size={20} />
-      </button>
-      <div id="report-more" className="report-more" popover="auto"
-        onClick={event => { if (event.target.closest('button')) event.currentTarget.hidePopover(); }}>
-        {save}
-        <button type="button" onClick={onMethod}><FileText size={16} />完整方法论</button>
-        <button type="button" onClick={onSkill}><MessagesSquare size={16} />访谈 Skill</button>
-        <button type="button" onClick={restart}><RefreshCcw size={16} />重新测试</button>
-      </div>
-    </> : save}
+    {save}
   </footer>;
 }

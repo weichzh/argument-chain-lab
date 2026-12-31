@@ -5,6 +5,7 @@ import { SurveyHeader } from './Landing.jsx';
 import { dialogueContours, dialoguePaths } from '../lib/dialogueMark.js';
 import ReportActions from './ReportActions.jsx';
 import SurveyReport from './SurveyReport.jsx';
+import SurveyAnswers from './SurveyAnswers.jsx';
 
 export function SavedReport({ saved, onBack }) {
   useEffect(() => {
@@ -17,7 +18,7 @@ export function SavedReport({ saved, onBack }) {
       <span>保存于 {new Date(saved.savedAt).toLocaleDateString('zh-CN')}</span>
     </header>
     <main className="survey-body survey-wide">
-      <SurveyReport readOnly survey={saved.survey} />
+      {saved.survey.edition ? <SurveyAnswers session={saved.survey} /> : <SurveyReport survey={saved.survey} />}
     </main>
   </div>;
 }
@@ -40,7 +41,7 @@ function SharedReport({ card, enter }) {
     globalThis.scrollTo({ top: 0, behavior: 'instant' });
     document.querySelector('main h1')?.focus({ preventScroll: true });
   }, []);
-  const start = () => enter('survey');
+  const start = () => enter('adaptive');
   const heading = card && headlineParts(card.headline);
   return <div className="app-root survey-app">
     <SurveyHeader home={() => enter('home')}><span>分享的报告</span></SurveyHeader>

@@ -1,3 +1,6 @@
+import { edition } from './adaptive/engine.js';
+import { evaluateAdaptive } from './adaptive/scoring.js';
+import { rowsFor } from './adaptive/session.js';
 import { reportDomains } from '../data/reportDomains.js';
 import { referenceKinds } from '../data/surveySchools.js';
 import { shareSummary } from './referencePolicy.js';
@@ -8,6 +11,10 @@ const withheld = '\uFFFC';
 const withoutNote = row => ({ choice: row.choice, note: row.note ? withheld : '' });
 
 function publicProfile(survey) {
+  if (survey.edition === edition) {
+    const rows = rowsFor({ ...survey, notes: {} });
+    return evaluateAdaptive(rows, survey.checks, survey.endorsements, survey.special).position;
+  }
   const answers = Object.fromEntries(Object.entries(survey.answers).map(([id, row]) => [id, withoutNote(row)]));
   const rounds = Object.fromEntries(Object.entries(survey.rounds).map(([key, round]) => [key, {
     topic: round.topic, start: round.start, refs: round.refs, legacyFact: round.legacyFact,

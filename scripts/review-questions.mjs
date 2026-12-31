@@ -1,20 +1,15 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { surveyVersion, topics } from '../src/lib/surveyBank.js';
-import { answerLabel, responses } from '../src/lib/surveyEvidence.js';
-import { inquiries, isScenario } from '../src/lib/surveyInquiries.js';
-import { currentPrompt } from '../src/lib/surveyState.js';
-import { inquiryState, submitInquiry } from './lib/survey/inquiry-states.mjs';
-import { verifyInquirySections } from './lib/survey/inquiry-catalog.mjs';
+import { addChoice, allowed, edition, preview, questionAt, topics } from '../src/lib/adaptive/engine.js';
+import { examples } from './review/contexts.js';
 
 const options = new Set(process.argv.slice(2));
 if (options.delete('--html')) {
   assert.equal(options.size, 0, '请单独使用 --html，审阅页包含所有议题。');
-  verifyInquirySections();
   const { standalonePage } = await import('./standalone-page.mjs');
   const html = await standalonePage('scripts/review/Questions.jsx', '题库审阅 · 论证链实验室', []);
   await mkdir('.tmp', { recursive: true });
-  const path = '.tmp/question-review-' + surveyVersion + '.html';
+  const path = '.tmp/question-review-' + edition + '.html';
   await writeFile(path, html);
   console.log('本地题库审阅页已生成。' + path);
   process.exit(0);
@@ -30,75 +25,35 @@ if (!all && !selected.length) {
   process.exit(0);
 }
 
-function review(topic) {
-  const { id, title, openingCases } = topic;
-  const entry = inquiries.get(id);
-  const direct = topic.cases.map(item => ({
-    id: item.id, order: openingCases.indexOf(item) + 1, context: item.context,
-    direction: item.detail ? null : entry.directions[item.side], statement: item.statement,
-  }));
-  const scenarios = [];
-  let reasons = 0;
-  let assumption = null;
-  function follow(state, decisions) {
-    const prompt = currentPrompt(state);
-    const next = choice => submitInquiry(state, choice, '');
-    if (prompt.kind === 'assumption') {
-      assumption ||= {
-        statement: prompt.scene, question: prompt.question,
-        checks: ['assumeA', 'assumeB'].map(choice => ({
-          assumed: prompt.options[choice], alternative: currentPrompt(next(choice)).alternative,
-        })),
-      };
-      return follow(next('neutral'), decisions);
-    }
-    if (!isScenario(prompt.kind)) {
-      assert(['interpret', 'unresolved'].includes(prompt.kind));
-      const explanation = prompt.kind === 'interpret' ? prompt.scene : null;
-      if (explanation) reasons++;
-      return { decisions, explanation };
-    }
-    const text = prompt.scene + prompt.question;
-    if (!scenarios.includes(text)) scenarios.push(text);
-    const decide = choice => follow(next(choice), [...decisions, { question: prompt.question, choice }]);
-    return { scenario: scenarios.indexOf(text) + 1, yes: decide('yes'), no: decide('no') };
-  }
-  const branches = ['a', 'b', entry.grid ? 'grid' : 'mixed'].map(route => {
-    const state = inquiryState(id, route);
-    const answers = Object.entries(state.answers).map(([key, row]) => key + ' ' + answerLabel(row));
-    return { route, answers, tree: follow(state, []) };
+function questions(history, id, stage) {
+  const { card } = questionAt(history, id, stage);
+  if (!card) return null;
+  const choices = allowed(card).flatMap(key => {
+    const extra = preview(history, card, key)?.type === 'optional';
+    return (extra ? [false, true] : [false]).map(more => {
+      const next = addChoice(history, card, key, more);
+      return { key, more, answer: next[id][stage].text, follow: questions(next, id, stage + 1) };
+    });
   });
-  return { id, title, main: topic.main, direct, scenarios, branches, assumption, reasons };
+  return { question: card.q, scope: card.scope, caption: card.caption, choices };
 }
 
-function render(node, choices) {
-  const prefix = '  '.repeat(choices.length + 1);
-  const path = choices.length ? '【' + choices.map(choice => responses[choice]).join(' → ') + '】' : '';
-  if (node.decisions) {
-    return [prefix + path + (node.explanation || '多种解释仍然成立，交给本人说明。')];
-  }
-  return [prefix + path + '情境 ' + node.scenario, ...render(node.yes, [...choices, 'yes']), ...render(node.no, [...choices, 'no'])];
-}
-
-function format({ id, title, main, direct, scenarios, branches, assumption }) {
-  const items = direct.toSorted((x, y) => (x.order || Infinity) - (y.order || Infinity));
+function render(node, prefix) {
   return [
-    id + '  ' + title,
-    '初答  ' + main.statement,
-    Object.values(main.options).join(' / '),
-    '追问中的其他主张  ' + main.alternatives.join(' / '),
-    ...main.conditions.map(row => '追问  ' + row.factor + '  ' + row.question),
-    ...items.map(row => [row.id, '补答', row.direction || '单独记录', row.statement].join('  ')),
-    ...scenarios.map((text, index) => '情境 ' + (index + 1) + '  ' + text),
-    ...branches.flatMap(({ answers, tree }) => [answers.join('，'), ...render(tree, [])]),
-    ...assumption ? [assumption.question, ...assumption.checks.map(row => '  ' + row.assumed + ' → ' + row.alternative)] : [],
-  ].join('\n');
+    ...[node.scope, node.caption, node.question].filter(Boolean).map(text => prefix + text),
+    ...node.choices.flatMap(choice => [
+      prefix + '  ' + choice.key + (choice.more ? '+' : '') + ' ' + choice.answer,
+      ...choice.follow ? render(choice.follow, prefix + '    ') : [],
+    ]),
+  ];
 }
 
-const catalog = verifyInquirySections();
-const result = (all ? topics : selected).map(review);
-if (all) {
-  assert.equal(result.reduce((n, row) => n + row.reasons, 0), catalog.reasons);
-  assert.equal(result.reduce((n, row) => n + row.scenarios.length, 0), catalog.scenes);
-}
-console.log(json ? JSON.stringify(result) : result.map(format).join('\n\n'));
+const result = (all ? topics : selected).map(({ id, title }) => ({
+  id, title, routes: examples.get(id).map(history => ({
+    prior: Object.values(history).flat().map(row => row.text),
+    tree: questions(history, id, 0),
+  })),
+}));
+console.log(json ? JSON.stringify(result) : result.map(({ id, title, routes }) => [
+  id + '  ' + title, ...routes.flatMap(({ prior, tree }) => [prior.join(' → '), ...render(tree, '')]),
+].join('\n')).join('\n\n'));

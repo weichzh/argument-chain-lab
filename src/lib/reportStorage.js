@@ -1,3 +1,5 @@
+import { edition, schedule } from './adaptive/engine.js';
+import { restoreSession } from './adaptive/session.js';
 import { publicReport, savedSummary, validPublicReport } from './reportSnapshot.js';
 import { restoreSurvey } from './surveyState.js';
 
@@ -7,6 +9,16 @@ function keys(storage) {
   return Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(key => key?.startsWith(prefix));
 }
 
+function completeReport(survey) {
+  if (survey?.edition === edition) return schedule(survey.answers).done;
+  return survey?.phase === 'result' && !survey.edit;
+}
+
+function restoreReport(survey) {
+  const restored = survey?.edition === edition ? restoreSession(survey) : restoreSurvey(survey);
+  return completeReport(restored) ? restored : null;
+}
+
 function record(storage, key) {
   if (!key.startsWith(prefix)) return null;
   const raw = storage.getItem(key);
@@ -14,7 +26,7 @@ function record(storage, key) {
   try {
     const { savedAt, card: stored, survey } = JSON.parse(raw);
     const card = savedSummary(stored);
-    if (!card || !Number.isSafeInteger(savedAt) || survey?.phase !== 'result') return null;
+    if (!card || !Number.isSafeInteger(savedAt) || !completeReport(survey)) return null;
     return { key, savedAt, card, survey };
   } catch {
     return null;
@@ -26,16 +38,18 @@ export function storedReports(storage) {
   for (const key of keys(storage)) {
     const item = record(storage, key);
     if (!item) continue;
-    const survey = restoreSurvey(item.survey);
-    const card = survey?.phase === 'result' && !survey.edit ? publicReport(survey) : item.card;
+    const survey = restoreReport(item.survey);
+    const card = survey ? publicReport(survey) : item.card;
     reports.push({ key, savedAt: item.savedAt, card });
   }
   return reports.sort((a, b) => b.savedAt - a.savedAt);
 }
 
 export function savedReportKey(storage, survey) {
-  const content = JSON.stringify(survey);
-  for (const key of keys(storage)) {
+  const reports = keys(storage);
+  if (!reports.length) return null;
+  const content = JSON.stringify(survey.edition === edition ? restoreSession(survey) : survey);
+  for (const key of reports) {
     const item = record(storage, key);
     if (item && JSON.stringify(item.survey) === content) return key;
   }
@@ -43,8 +57,10 @@ export function savedReportKey(storage, survey) {
 }
 
 export function storeReport(storage, survey) {
+  if (survey?.edition === edition) survey = restoreSession(survey);
+  if (!completeReport(survey)) throw Error('没有可保存的报告。');
   const card = publicReport(survey);
-  if (survey.phase !== 'result' || !validPublicReport(card)) throw Error('没有可保存的报告。');
+  if (!validPublicReport(card)) throw Error('没有可保存的报告。');
   const existing = savedReportKey(storage, survey);
   if (existing) return existing;
   const savedAt = Date.now();
@@ -56,8 +72,8 @@ export function storeReport(storage, survey) {
 export function readReport(storage, key) {
   const item = record(storage, key);
   if (!item) return null;
-  const survey = restoreSurvey(item.survey);
-  if (survey?.phase !== 'result' || survey.edit) return null;
+  const survey = restoreReport(item.survey);
+  if (!survey) return null;
   return { survey, savedAt: item.savedAt };
 }
 

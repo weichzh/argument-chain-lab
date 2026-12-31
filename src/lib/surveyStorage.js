@@ -1,15 +1,14 @@
+import { restoreSession } from './adaptive/session.js';
 import { clearReports } from './reportStorage.js';
-import { restoreSurvey } from './surveyState.js';
 
 const version = 10;
 const progressKey = number => 'argument-chain-lab:progress:v' + number;
 const archiveKeys = Array.from({ length: version - 1 }, (_, index) => progressKey(index + 1));
 const draftPrefix = 'argument-chain-lab:draft:v' + version + ':';
 export const STORAGE_KEY = progressKey(version);
-export const sessionDraftKey = id => draftPrefix + id;
 
 export function emptyProgress() {
-  return { storageVersion: version, view: 'landing', survey: null };
+  return { storageVersion: version, view: 'landing' };
 }
 
 function readRecord(raw) {
@@ -25,20 +24,16 @@ export function loadProgress(storage) {
   if (!raw) return emptyProgress();
   const stored = readRecord(raw);
   if (stored?.storageVersion !== version) return { ...emptyProgress(), archive: raw };
-  const { survey: source, ...otherRecords } = stored;
-  let survey;
-  try {
-    survey = restoreSurvey(source);
-  } catch {
-    return { ...emptyProgress(), archive: stored };
-  }
-  const visible = ['landing', 'skill', 'method'].includes(stored.view) || (survey && stored.view === 'survey');
-  const state = { ...emptyProgress(), survey, view: visible ? stored.view : 'landing' };
-  const hasRecords = stored.surveyArchive || stored.legacyArchive || stored.stanceTest || stored.modelVersion
-    || stored.startedAt || stored.answerLog?.length || Object.keys(stored.policyResults || {}).length;
-  if (source && !survey) return { ...state, archive: stored };
-  if (hasRecords) return { ...state, archive: otherRecords };
-  return stored.archive ? { ...state, archive: stored.archive } : state;
+  const { adaptive: source, view, archive, storageVersion, ...previous } = stored;
+  const adaptive = restoreSession(source);
+  const state = emptyProgress();
+  if (adaptive) state.adaptive = adaptive;
+  if (['landing', 'skill', 'method'].includes(view) || (view === 'adaptive' && adaptive)) state.view = view;
+  if (source && !adaptive) return { ...state, archive: stored };
+  if (Object.values(previous).some(Boolean)) {
+    state.archive = { storageVersion, view, ...previous, ...(archive && { archive }) };
+  } else if (archive) state.archive = archive;
+  return state;
 }
 
 export function archivedRecords(storage, archive) {

@@ -338,6 +338,10 @@ def context(state, pending):
         )
         if prior:
             result["web"]["prior"] = prior
+        if line["web"].get("version") == 3:
+            result["web"]["original"] = rows[0]
+            if rows[1:-2]:
+                result["web"]["earlier"] = rows[1:-2]
         if line["web"].get("version") == 2:
             if "confirmed" in line["web"]:
                 result["web"]["confirmed"] = line["web"]["confirmed"]

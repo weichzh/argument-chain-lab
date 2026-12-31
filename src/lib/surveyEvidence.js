@@ -1,5 +1,5 @@
 import { probeFor, probes } from './surveyProbes.js';
-import { availableCase, byCase, byTopic, caseForVersion, cases, isDirect, links, mainQuestions, primaryTopics, topics, transferable, usesInquiries } from './surveyBank.js';
+import { availableCase, byCase, byTopic, caseForVersion, cases, isDirect, links, mainQuestions, topics, transferable, usesInquiries } from './surveyBank.js';
 import { inquiryKey, inquiryPoles, startInquiry } from './surveyInquiries.js';
 import { pendingClarifications } from './surveyClarification.js';
 import { selectPressure } from './surveyAgenda.js';
@@ -47,7 +47,7 @@ function collectEvidence(survey, topic, initial, historical) {
 export const contextEvidence = (survey, topic) => collectEvidence(survey, topic, false, false);
 export function evidence(survey, topic, initial) {
   if (!isDirect(survey)) return collectEvidence(survey, topic, initial, false);
-  const item = topic.main;
+  const item = survey.adaptiveItems?.get(topic.id) || topic.main;
   const answer = survey.answers[item.id];
   const rows = initial ? [] : contextEvidence(survey, topic).rows;
   const main = answer && { item, ...answer, side: sideFor(item, answer) };

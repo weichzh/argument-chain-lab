@@ -61,11 +61,18 @@ function tradeoff(link, swap) {
 
 function firstPrompt(round, survey, topic, item, source) {
   const kind = round.start;
+  if (kind === 'selfRule') return prompt(kind, '两个社区共用一片牧场，放牧时间发生冲突。谁有权决定使用办法？', {
+    consent: '由使用牧场的各方自愿协商，任何一方都不能替其他人决定',
+    authority: '交给有约束力的公共机构裁决',
+    ...open,
+  });
   if (kind === 'critique') return critique(round, survey, topic);
   if (Object.hasOwn(probes, kind)) {
     const probe = probes[kind];
     const { scene, question } = usesInquiries(survey.version) ? probe : probe.previous || probe;
-    return prompt(kind, question, { ...responses, ...reject }, scene);
+    const context = survey.adaptive && kind === 'mandate'
+      ? scene.replace('议会正在修订政府的任期规定。', '当地正在修订政府的任期规定。') : scene;
+    return prompt(kind, question, { ...responses, ...reject }, context);
   }
   if (kind === 'parallel' || (kind === 'difference' && !isLegacySurvey(survey.version))) {
     const neither = round.refs.every(id => survey.answers[id].choice === 'no');
@@ -217,7 +224,7 @@ function nextPrompt(round, survey) {
   const { trail, refs } = round;
   const topic = promptTopic(survey.version, round.topic);
   const item = byCase.get(refs[0]);
-  const source = survey.answers[item.id];
+  const source = item && survey.answers[item.id];
   const last = trail.at(-1);
   if (!last) return firstPrompt(round, survey, topic, item, source);
   const { kind, choice } = last;
@@ -239,7 +246,15 @@ function nextPrompt(round, survey) {
     return prompt('cooperation', '你仍主张只靠自愿协商来解决吗？', { ...responses, ...reject },
       '几个村庄共用一条河。上游村庄拒绝加入用水协议，继续取水会让下游村庄的饮用水不足。');
   }
-  if (kind === 'cooperation' && choice === 'yes') {
+  if (round.start === 'selfRule' && kind === 'cooperation' && choice === 'no') {
+    return prompt('waterAuthority', '解决这次饮水危机之后，你希望怎样安排村庄之间的公共事务？', {
+      temporary: '只在紧急时采取必要措施，平时仍由各村自愿合作，不设常设政府',
+      permanent: '保留有权作出约束性决定的常设政府',
+      different: '另有安排',
+      ...open,
+    });
+  }
+  if ((kind === 'cooperation' && choice === 'yes') || (kind === 'waterAuthority' && choice === 'temporary')) {
     return prompt('production', '你更愿意长期采用哪种安排？', {
       commons: '生产资料共有，生活物资按需要分配，取消工资制',
       private: '以私人产权和自愿雇佣为基础，通过市场交易分配物资',

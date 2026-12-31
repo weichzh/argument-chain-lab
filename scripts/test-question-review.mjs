@@ -1,127 +1,64 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
-import { cases, surveyVersion, topics } from '../src/lib/surveyBank.js';
-import { inquiries } from '../src/lib/surveyInquiries.js';
-import { currentPrompt } from '../src/lib/surveyState.js';
-import { inquiryExample } from './lib/survey/inquiry-example.mjs';
+import { edition, questionAt, topics } from '../src/lib/adaptive/engine.js';
+import { examples } from './review/contexts.js';
 
-const file = pathToFileURL('.tmp/question-review-' + surveyVersion + '.html').href;
+const file = pathToFileURL('.tmp/question-review-' + edition + '.html').href;
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 320, height: 710 }, reducedMotion: 'reduce' });
-const errors = [];
+const page = await browser.newPage({ viewport: { width: 320, height: 710 }, reducedMotion: 'reduce', offline: true });
 const requests = [];
 page.on('request', request => requests.push(request.url()));
-page.on('pageerror', error => errors.push(error.message));
 page.setDefaultTimeout(5000);
 const click = label => page.getByRole('button', { name: label, exact: true }).click();
-const question = page.locator('#survey-prompt');
+const question = page.locator('.branch-question h2');
 const topicList = page.locator('#review-topic');
 const routeList = page.locator('#review-route');
-const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
 try {
   await page.goto(file);
   await question.waitFor();
   const ids = await topicList.locator('option').evaluateAll(options => options.map(option => option.value));
-  assert.deepEqual(ids.toSorted(), topics.map(topic => topic.id).sort());
-  assert.equal(await topicList.inputValue(), 'ownership');
-  assert.equal(await routeList.inputValue(), 'main');
-  await click('我拿不准');
-  await click('要分情况决定');
-  await click('企业经营什么业务');
-  assert.equal(await question.textContent(), '城市供水企业应当归谁所有？');
-  await click('由社会共同所有');
-  assert.match(await page.locator('.review-result').textContent(), /初答 · 我拿不准.*城市供水企业应当归谁所有？ 由社会共同所有/s);
+  assert.deepEqual(ids, topics.map(topic => topic.id));
+  await page.getByLabel('不设常设全国政府', { exact: true }).check();
+  await page.locator('textarea').fill('保留各地协商的空间');
+  await click('提交并继续');
+  assert.equal(await question.textContent(), '不设常设全国政府时，各地怎样处理公共事务？');
   await click('上一步');
-  await click('由私人所有');
-  assert.match(await page.locator('.review-result').textContent(), /城市供水企业应当归谁所有？ 由私人所有/);
-  await click('上一步');
-  await click('自己说');
-  await page.getByRole('textbox').fill('由本市居民组成合作社持有。');
-  await click('只记录这段话');
-  assert.match(await page.locator('.review-result > p').last().textContent(), /城市供水企业应当归谁所有？ “由本市居民组成合作社持有。”/);
+  assert.equal(await page.locator('textarea').inputValue(), '保留各地协商的空间');
+  await page.getByLabel('全国政府常设，可以不经定期选举留任').check();
+  await page.getByRole('checkbox', { name: /由谁决定政府留任/ }).check();
+  await click('提交并继续');
+  assert.equal(await question.textContent(), '不要求定期选举时，全国政府能否继续执政，通常由谁决定？');
+  await page.getByRole('radio', { name: /略过|停止追问/ }).first().check();
+  await click('提交并继续');
+  assert.match(await page.locator('.review-result').textContent(), /保留各地协商的空间/);
   await click('重新试答');
-  await click('我拿不准');
-  await click('要分情况决定');
-  await click('两种所有制下的经济效益');
-  await click('我有其他想法');
-  await click('由私人和社会共同持股');
-  assert.match(await page.locator('.review-result').textContent(), /经济效益相同.*由私人和社会共同持股/s);
-  await click('重新试答');
-  await topicList.selectOption('education');
-  await routeList.selectOption('grid');
-  const { grid, assumption } = inquiries.get('education');
-  for (const [row, answer] of [[grid.first, '支持'], [grid.second, '不支持'], [grid.cross, '不支持'], [grid.control, '支持']]) {
-    assert.equal(await question.textContent(), row.question);
-    await click(answer);
-  }
-  assert.equal(await question.textContent(), assumption.question);
-  await click('我有其他理解');
-  assert.equal(await page.locator('#survey-scene').textContent(), grid.condition.yes + '。');
-  await click('能，我也会用它判断类似的事');
-  const result = page.locator('.review-result > p');
-  assert((await result.textContent()).includes(grid.condition.yes));
-  assert((await result.textContent()).includes('有其他理解'));
-  await click('上一步');
-  await click('这些情境不适合类比');
-  assert(!(await result.textContent()).includes(grid.condition.yes));
-  await click('重新试答');
-  assert.equal(await question.textContent(), grid.first.question);
-  const note = '这段话只用于本次试答。';
-  await click('自己说');
-  await page.getByRole('textbox').fill(note);
-  await click('只记录这段话');
-  assert((await result.textContent()).includes(note));
+  assert.equal(await page.locator('textarea').inputValue(), '');
   await click('下一议题');
   await click('上一议题');
-  assert.equal(await topicList.inputValue(), 'education');
-  assert(!(await page.locator('body').textContent()).includes(note));
-  let entrances = 0;
-  let items = 0;
+  assert.equal(await topicList.inputValue(), 'power');
+  let openings = 0;
   for (const id of ids) {
     await topicList.selectOption(id);
-    const topic = topics.find(topic => topic.id === id);
-    await routeList.selectOption('main');
-    const buttons = page.locator('.survey-options button > span:nth-child(2)');
-    assert.equal(await question.textContent(), topic.main.statement);
-    assert.deepEqual(await buttons.allTextContents(), Object.values(topic.main.options));
-    await fits();
-    await click('我拿不准');
-    const labels = await buttons.allTextContents();
-    assert(topic.main.alternatives.every(label => labels.includes(label)));
-    assert((await page.locator('.survey-recall').textContent()).includes(topic.main.options.a));
-    assert((await page.locator('.survey-recall').textContent()).includes(topic.main.options.b));
-    await fits();
-    await page.locator('.review-originals summary').click();
-    const original = await page.locator('.review-originals').textContent();
-    for (const item of topic.cases) {
-      assert(original.includes(item.statement), item.id);
-      items++;
-    }
-    await page.locator('.review-originals summary').click();
-    for (const route of [inquiries.get(id).grid ? 'grid' : 'mixed', 'a', 'b']) {
-      await routeList.selectOption(route);
-      const expected = currentPrompt(inquiryExample(id, route));
-      assert.equal(await question.textContent(), expected.question, id);
-      assert.equal(await page.locator('#survey-scene').textContent(), expected.scene, id);
-      await fits();
-      entrances++;
+    const variants = examples.get(id);
+    assert.equal(await routeList.locator('option').count(), variants.length);
+    for (const [index, history] of variants.entries()) {
+      if (index) await routeList.selectOption(String(index));
+      const { card } = questionAt(history, id, 0);
+      assert.equal(await question.textContent(), card.q);
+      const expected = Object.entries(card.choices).map(([key, option]) =>
+        option.text + (key === 'M' && card.comboHint ? '（' + card.comboHint + '）' : ''));
+      assert.deepEqual((await page.locator('.branch-choice span').allTextContents()).sort(), expected.sort());
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), id);
+      openings++;
     }
   }
-  assert.equal(items, cases.length);
-  await page.setViewportSize({ width: 1200, height: 800 });
-  await topicList.selectOption('automation');
-  await routeList.selectOption('a');
-  await click('支持');
-  await click('不支持');
-  await click('只适用于刚才这几件事');
-  assert((await result.textContent()).includes('失去全部收入'));
-  await fits();
-  assert.deepEqual(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)]), [[], []]);
+  assert.equal(openings, 253);
+  assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+  assert.deepEqual(await page.pageErrors(), []);
   assert.deepEqual(requests, [file]);
-  assert.deepEqual(errors, []);
-  console.log('本地审阅页验证通过。' + ids.length + ' 道初答，' + items + ' 道补答，' + entrances + ' 个情境入口，试答没有写入浏览器存储。');
+  console.log('离线审阅页通过，共 ' + ids.length + ' 个议题、' + openings + ' 组初答及其前置条件。');
 } finally {
   await browser.close();
 }

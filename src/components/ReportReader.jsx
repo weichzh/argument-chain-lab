@@ -77,12 +77,12 @@ function PastRounds({ history, version }) {
   </section>;
 }
 
-function titleFor(page, initial, position) {
-  if (!page) return initial ? '初步倾向' : '立场';
+function titleFor(page, position) {
+  if (!page) return '立场';
   switch (page.kind) {
     case 'field': return reportDomains.find(row => row.id === page.domain).title;
     case 'topic': return position.groups.find(group => group.topic.id === page.topic).topic.title;
-    case 'index': return initial ? '全部议题' : '依据与原答';
+    case 'index': return '依据与原答';
     case 'overall': return '跨领域参照';
     case 'history': return '修改前的追问';
     case 'finding': return '判断依据';
@@ -136,29 +136,29 @@ function ReadingHeader({ reader, order, title, parentTitle, results }) {
   </header>;
 }
 
-export default function ReportReader({ reader, survey, position, send, initial, secondary }) {
+export default function ReportReader({ reader, survey, position }) {
   const { page, parent } = reader;
   const { groups } = position;
   const order = useMemo(() => readingOrder(groups, position.overall), [groups, position.overall]);
   const field = position.fields?.find(row => row.id === page.domain);
   const current = groups.find(group => group.topic.id === page.topic);
-  const parentTitle = titleFor(parent, initial, position);
-  const title = titleFor(page, initial, position);
+  const parentTitle = titleFor(parent, position);
+  const title = titleFor(page, position);
   const directory = page.kind === 'index';
   const chapter = page.kind === 'field';
   const [query, update] = useState('');
   const searching = directory && Boolean(query.trim());
   const documents = useMemo(() => directory || parent?.kind === 'index'
-    ? reportDocuments(survey, position, initial) : [], [directory, parent, survey, position, initial]);
+    ? reportDocuments(survey, position, false) : [], [directory, parent, survey, position]);
   const results = useMemo(() => searchReport(documents, query), [documents, query]);
-  const reference = !initial && (chapter || directory || page.kind === 'overall');
+  const reference = (chapter || directory || page.kind === 'overall');
   const basis = page.kind === 'overall' ? overallReading(position) : position;
   const { rows, other } = reference ? readingFindings(basis, field) : { rows: [], other: [] };
   return <section className="report-reader" aria-labelledby="reading-title" data-page={page.kind}>
     <ReadingHeader reader={reader} order={order} title={title} parentTitle={parentTitle} results={results} />
     <div className="reading-body" key={[page.kind, page.domain, page.topic].join('-')}>
       {directory && <ReportSearch query={query} update={update} results={results} reader={reader} />}
-      {current && <TopicAnswers target={page.answers} group={current} survey={survey} send={send} initial={initial} />}
+      {current && <TopicAnswers target={page.answers} group={current} survey={survey} />}
       {page.kind === 'history' && <PastRounds history={survey.history} version={survey.version} />}
       {page.kind === 'finding' && <Finding row={page.row} />}
       {field && chapter && !field.match && <div className="field-detail">
@@ -166,15 +166,13 @@ export default function ReportReader({ reader, survey, position, send, initial, 
         {!field.covered && <p>你还没有回答这个领域的题目。</p>}
       </div>}
       {reference && !searching && <ReportReference position={basis} field={field} rows={rows} reader={reader} />}
-      {chapter && !initial && <TestedTopics groups={groups.filter(group => (group.checks.length || group.details.length) && domainOf.get(group.topic.id) === page.domain)}
+      {chapter && <TestedTopics groups={groups.filter(group => (group.checks.length || group.details.length) && domainOf.get(group.topic.id) === page.domain)}
         rows={rows} reader={reader} />}
       {page.kind === 'overall' && <RelatedTopics items={order.related} reader={reader} />}
-      {directory && !initial && !searching && <>
+      {directory && !searching && <>
         <TestedTopics groups={groups} rows={[...rows, ...other]} reader={reader} />
         {!!survey.history?.length && <button type="button" className="survey-link" id="past-rounds"
           onClick={event => reader.enter({ kind: 'history' }, event.currentTarget)}>修改前的追问<ArrowRight size={16} /></button>}
-        {secondary && <button type="button" className="survey-link" onClick={() => send({ type: secondary.type })}>
-          {secondary.label}<ArrowRight size={16} /></button>}
       </>}
       {(directory || chapter) && !searching && <TopicDirectory areas={order.areas} reader={reader} domain={page.domain}
         findings={id => <FindingLinks reader={reader} rows={other.filter(row => row.domain === id)} domain={id} />} />}

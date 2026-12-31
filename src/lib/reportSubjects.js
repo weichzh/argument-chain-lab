@@ -15,7 +15,9 @@ for (const { directions, topics } of directionPairs) {
 
 export const subjectKind = group => group.rows.length ? group.side || 'open' : 'empty';
 
-export function directionTone(id, direction) {
+export function directionTone(id, direction, groups) {
+  const group = groups?.find(item => item.topic.id === id);
+  if (group?.side && group.main?.item.directions[group.side] === direction) return subjectTone(group);
   const { options, directions } = byTopic.get(id).main;
   if (direction === options.a || direction === directions.a) return readings.get(id).tones[0];
   if (direction === options.b || direction === directions.b) return readings.get(id).tones[1];
