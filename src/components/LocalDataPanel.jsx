@@ -68,7 +68,7 @@ function ArchiveDownload({ archive }) {
   if (!Object.keys(records).length) return null;
   return <section className="local-entry">
     <h3>归档记录</h3>
-    <p>这些记录单独保留，不参与本次测试。</p>
+    <p>下载过去的测试进度和无法恢复的记录。</p>
     <button type="button" onClick={() => download('argument-chain-archive.json', records)}><Download size={16} />下载归档记录</button>
   </section>;
 }

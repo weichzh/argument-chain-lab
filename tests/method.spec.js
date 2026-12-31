@@ -13,7 +13,7 @@ import roles from './fixtures/adaptive-roles.json' with { type: 'json' };
 import { replayAdaptive } from './fixtures/replayAdaptive.js';
 
 const initial = recordedInitial(openings.criticism, '2.1.0');
-const firstQuestion = schedule({}).batch[0].q;
+const firstQuestion = schedule({}).current.statement;
 const progress = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), STORAGE_KEY);
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
 
@@ -53,7 +53,7 @@ test('正文先论证、再给访谈步骤与工具，问答集中在末节', as
   await page.keyboard.press('Escape');
   await click(page, '开始测试');
   expect(new URL(page.url()).hash).toBe('');
-  await expect(page.locator('.branch-question h2')).toHaveText(firstQuestion);
+  await expect(page.locator('#proposition')).toHaveText(firstQuestion);
 });
 
 test('方法论参照目录展示核心主张、区分条件和阅读资料，查阅不改变答卷', async ({ page }) => {
@@ -117,26 +117,27 @@ test('方法论保留演讲禁令对照，可从正文回到当前测试核对�
   await expect(conflict).toContainText('区分决定权和具体做法');
   await expect(conflict).toContainText('开放访谈还可以交换双方的主张');
   await click(page, '开始测试');
-  await page.locator('.branch-question').getByRole('radio').first().check();
-  await click(page, '提交并继续');
+  await click(page, '支持');
   await click(page, '回到首页');
   await click(page, '完整方法论');
   await click(page, '继续测试');
+  await click(page, '支持');
+  await click(page, '支持');
   await click(page, '答题卡');
-  const result = page.getByRole('region', { name: '意识形态匹配' });
+  const result = page.locator('#match-details');
   await result.getByText('政治制度 · 1 项').click();
-  await result.getByLabel('必须定期由选民投票决定', { exact: true }).check();
   await expect(result).toContainText('1 个通过情境核对');
   const search = page.getByRole('searchbox', { name: '搜索原答' });
   await search.fill('无匹配的检索词');
   await expect(page.locator('.branch-record')).toHaveCount(0);
-  await search.fill('全国政府');
-  await expect(page.locator('.branch-record h2')).toHaveText(firstQuestion);
+  await search.fill('常设');
+  await expect(page.locator('.branch-record h3')).toHaveText(firstQuestion);
   const topic = await download(page, '下载单题记录');
   expect(topic.schema).toBe('stance-interview-topic');
   expect(topic.answers).toEqual([
     expect.objectContaining({ kind: 'opening', question: firstQuestion }),
-    expect.objectContaining({ kind: 'check', label: '必须定期由选民投票决定' }),
+    expect.objectContaining({ kind: 'followup', label: '支持' }),
+    expect.objectContaining({ kind: 'followup', question: expect.stringContaining('按期举行选举') }),
   ]);
   const data = await download(page, '下载答卷');
   expect(data.answers[0].question).toBe(firstQuestion);
@@ -147,7 +148,7 @@ test('测试完成后从方法论查看答卷，可保存报告并预览分享�
   await page.goto('/');
   await page.locator('.survey-homepage').waitFor();
   await page.evaluate(({ key, adaptive }) => {
-    localStorage.setItem(key, JSON.stringify({ storageVersion: 10, view: 'landing', adaptive }));
+    localStorage.setItem(key, JSON.stringify({ storageVersion: 11, view: 'landing', adaptive }));
   }, { key: STORAGE_KEY, adaptive });
   await page.reload();
   await expect(page.locator('.survey-homepage').getByRole('button')).toHaveText(['查看答卷', '访谈 Skill', '完整方法论']);
@@ -206,7 +207,8 @@ for (const width of [320, 390, 768, 1024, 1440]) {
   });
 }
 
-test('历史问卷可下载归档，从首页只续答第八稿，确认清除只影响本应用', async ({ page }) => {
+test('历史问卷可下载归档，从首页只续答当前测试，确认清除只影响本应用', async ({ page }) => {
+  const priorKey = 'argument-chain-lab:progress:v10';
   const historicalKey = 'argument-chain-lab:progress:v8';
   const stance = newStanceTest();
   const stanceTest = answerStance(stance, { key: readStanceTest(stance).current.key, choice: 'yes', note: '仅归档保留的回答' });
@@ -219,29 +221,29 @@ test('历史问卷可下载归档，从首页只续答第八稿，确认清除�
     localStorage.setItem(historicalKey, '保留无法解析的源记录');
     localStorage.setItem('example:progress', 'preserve');
     sessionStorage.setItem('example:draft', 'preserve');
-  }, { key: STORAGE_KEY, historicalKey, original });
+  }, { key: priorKey, historicalKey, original });
   await page.reload();
   const home = page.locator('.survey-homepage');
   await expect(home.getByRole('button')).toHaveText(['开始测试', '访谈 Skill', '完整方法论']);
   await click(page, '开始测试');
-  await expect(page.locator('.branch-question h2')).toHaveText(firstQuestion);
-  await page.locator('.branch-question').getByRole('radio').first().check();
-  await page.locator('.branch-question textarea').fill('我的第八稿草稿');
+  await expect(page.locator('#proposition')).toHaveText(firstQuestion);
+  await page.locator('.question-tools summary').click();
+  await page.locator('.branch-question textarea').fill('我的测试草稿');
   await click(page, '回到首页');
   await page.reload();
   await expect(home.getByRole('button')).toHaveText(['继续测试', '访谈 Skill', '完整方法论']);
   await click(page, '继续测试');
-  await expect(page.locator('.branch-question textarea')).toHaveValue('我的第八稿草稿');
+  await expect(page.locator('.branch-question textarea')).toHaveValue('我的测试草稿');
   await click(page, '本地数据');
   const current = await download(page, '下载本地进度');
   expect(current.progress.adaptive).toEqual((await progress(page)).adaptive);
-  expect(current.progress.adaptive.edition).toBe(8);
+  expect(current.progress.adaptive.edition).toBe(9);
   expect(current.progress.survey ?? null).toBeNull();
   expect(JSON.stringify(current)).not.toContain('仅归档保留的回答');
   const records = await download(page, '下载归档记录');
-  expect(records[STORAGE_KEY].stanceTest).toEqual(original.stanceTest);
-  expect(records[STORAGE_KEY].policyResults).toEqual(original.policyResults);
-  expect(records[STORAGE_KEY].survey).toEqual(initial);
+  expect(records[priorKey].stanceTest).toEqual(original.stanceTest);
+  expect(records[priorKey].policyResults).toEqual(original.policyResults);
+  expect(records[priorKey].survey).toEqual(initial);
   expect(records[historicalKey]).toBe('保留无法解析的源记录');
   await click(page, '清除本地数据');
   await click(page, '取消');

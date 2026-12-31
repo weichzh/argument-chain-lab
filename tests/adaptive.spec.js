@@ -1,151 +1,180 @@
 import { expect, test } from 'playwright/test';
-import { click, openRole, progress } from './fixtures/surveyPage.js';
+import { replies, schedule } from '../src/lib/adaptive/engine.js';
+import { emptySession, resume, submit } from '../src/lib/adaptive/session.js';
+import { publicReport } from '../src/lib/reportSnapshot.js';
+import { replyFor } from './fixtures/replayAdaptive.js';
+import roles from './fixtures/adaptive-roles.json' with { type: 'json' };
+import { button, click, download, openRole, progress } from './fixtures/surveyPage.js';
 
 test.afterEach(async ({ page }) => expect(await page.pageErrors()).toEqual([]));
 
-test('开始测试后按制度切换，草稿可恢复，改答后移除失效追问', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
+async function start(page) {
   await page.goto('/');
   await expect(page.locator('main button')).toHaveText(['开始测试', '访谈 Skill', '完整方法论']);
   await click(page, '开始测试');
-  await page.getByLabel('不设常设全国政府', { exact: true }).check();
-  await page.locator('textarea').fill('各地区协商');
-  await page.reload();
-  await expect(page.locator('textarea')).toHaveValue('各地区协商');
-  await click(page, '提交并继续');
-  await expect(page.locator('h2')).toHaveText('不设常设全国政府时，各地怎样处理公共事务？');
-  await click(page, '撤销提交');
-  await expect(page.locator('textarea')).toHaveValue('各地区协商');
-  await click(page, '提交并继续');
-  await page.getByRole('radio').first().check();
-  await click(page, '提交并继续');
-  await click(page, '答题卡');
-  await expect(page.locator('.branch-record')).toHaveCount(2);
-  await page.getByText('修改回答', { exact: true }).first().click();
-  await page.getByLabel('全国政府常设，可以不经定期选举留任').check();
-  await page.getByRole('checkbox', { name: /由谁决定政府留任/ }).check();
-  await click(page, '保存修改');
-  await expect(page.locator('h2').first()).toHaveText('不要求定期选举时，全国政府能否继续执政，通常由谁决定？');
-  await page.reload();
-  const saved = await progress(page);
-  expect(saved.survey).toBeUndefined();
-  expect(saved.adaptive.answers.power).toHaveLength(1);
-  expect(saved.adaptive.notes).toEqual({ 'power:0': '各地区协商' });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await click(page, '回到首页');
-  await click(page, '继续测试');
-  await click(page, '本地数据');
-  await click(page, '清除本地数据');
-  await click(page, '确认清除本地数据');
-  await expect(page.getByRole('button', { name: '开始测试', exact: true })).toBeVisible();
-  expect((await progress(page)).adaptive).toBeUndefined();
-});
+}
 
-test('逐批完成测试，刷新后可下载和重新开始', async ({ page }) => {
-  await page.goto('/');
-  await click(page, '开始测试');
-  for (let i = 0; i < 100; i++) {
-    const sections = page.locator('.branch-question');
-    if (!await sections.count()) break;
-    await sections.evaluateAll(items => items.forEach(el => el.querySelector('input[type=radio]').click()));
-    await click(page, '提交并继续');
+async function completeRound(page, role, session) {
+  const before = Object.keys(session.answers).length;
+  while (!session.report) {
+    const { current } = schedule(session.answers);
+    await expect(page.locator('#proposition')).toHaveText(current.statement);
+    await expect(page.locator('[data-vote]')).toHaveCount(3);
+    await expect(page.locator('input:visible, textarea:visible')).toHaveCount(0);
+    const reply = replyFor(role, current);
+    await click(page, replies[reply]);
+    session = submit(session, reply);
+    expect(Object.keys(session.answers).length - before).toBeLessThanOrEqual(24);
   }
-  await expect(page.locator('h1')).toHaveText('我的答卷');
+  await expect(page.locator('.branch-result h2')).toBeVisible();
+  expect((await progress(page)).adaptive).toEqual(session);
+  return session;
+}
+
+test('三个方案都反对时结束本轮，保留逐项反对和本人的说明', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await start(page);
+  const proposals = ['常设的全国政府', '由各地自行处理', '临时组建全国政府'];
+  for (const text of proposals) {
+    await expect(page.locator('#proposition')).toContainText(text);
+    await expect(button(page, '不确定')).toBeInViewport();
+    await click(page, '不支持');
+  }
+  await expect(page.locator('.branch-result h2')).toHaveText('所列方案都不支持');
+  await expect(page.locator('.branch-result')).not.toContainText(/无政府主义|不确定/);
   await page.reload();
-  await expect(page.locator('h1')).toHaveText('我的答卷');
-  const download = page.waitForEvent('download');
-  await click(page, '下载答卷');
-  const file = await download;
-  const stream = await file.createReadStream();
-  const data = JSON.parse(Buffer.concat(await stream.toArray()).toString());
-  expect(data.answers.length).toBe(await page.locator('.branch-record').count());
-  expect(data.score.sources.length).toBeGreaterThan(0);
-  expect(data.score.fields).toHaveLength(6);
-  expect(data.answers[0].question).toBe('你主张怎样安排全国政府？');
-  page.once('dialog', dialog => dialog.accept());
+  const exported = JSON.parse(await download(page, button(page, '下载答卷')));
+  expect(exported.answers.map(r => r.answer)).toEqual(['不支持', '不支持', '不支持']);
+  expect(exported.score.match).toBeNull();
+  await click(page, '分享报告');
+  await expect(page.locator('dialog img')).toHaveAttribute('alt', /所列方案都不支持/);
+  await click(page, '关闭');
+  page.once('dialog', action => action.accept());
   await click(page, '重新测试');
-  await expect(page.locator('h2')).toHaveText('你主张怎样安排全国政府？');
+  await expect(page.locator('#proposition')).toContainText(proposals[0]);
 });
 
-test('答题卡核对真实选择，刷新保留依据，改答撤销旧评分', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto('/');
-  await click(page, '开始测试');
-  await page.getByRole('radio').first().check();
-  await click(page, '提交并继续');
+test('全选不确定时不计为反对，也不给出流派', async ({ page }) => {
+  await start(page);
+  for (let i = 0; i < 5; i++) await click(page, '不确定');
+  await expect(page.locator('.branch-result h2')).toHaveText('暂时无法判断流派');
+  const { adaptive } = await progress(page);
+  expect(publicReport(adaptive).headline).toContain('暂时无法判断流派');
+  await click(page, '保存报告');
+  await expect(button(page, '已保存')).toBeVisible();
+  await click(page, '回到首页');
+  await click(page, '查看答卷');
+  await expect(page.locator('.branch-result')).not.toContainText('都不支持');
+});
+
+for (const name of ['最小政府', '主张专家考核的工程师', '支持传统家庭与普遍福利的乡镇医生']) {
+  test(name + '逐题作答，首次结果可以停止或继续细分', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await start(page);
+    const role = roles.find(item => item.name === name);
+    const session = await completeRound(page, role, emptySession());
+    await expect(page.locator('.branch-result h2')).toHaveText(role.match);
+    await expect(page.locator('.answer-records')).not.toHaveAttribute('open', '');
+    await expect(page.locator('.report-wheel')).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('.branch-result h2')).toHaveText(role.match);
+    await click(page, '继续细分');
+    const longer = await completeRound(page, role, resume(session));
+    expect(Object.keys(longer.answers).length).toBeGreaterThan(Object.keys(session.answers).length);
+    await expect(page.locator('.field-positions button')).toHaveCount(6);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  });
+}
+
+test('重新选择政治制度，原有核对随适用条件撤回', async ({ page }) => {
+  await start(page);
+  for (let i = 0; i < 3; i++) await click(page, '支持');
   await click(page, '答题卡');
-  const result = page.getByRole('region', { name: '意识形态匹配' });
-  await expect(result).toContainText('1 个可比较');
-  await result.getByText('政治制度 · 1 项').click();
-  await result.getByLabel('必须定期由选民投票决定', { exact: true }).check();
-  await expect(result).toContainText('1 个通过情境核对');
-  await page.reload();
-  await click(page, '答题卡');
-  await expect(result).toContainText('1 个通过情境核对');
-  await result.getByText('政治制度 · 1 项').click();
-  await result.getByLabel('可以不经定期选举留任', { exact: true }).check();
-  await expect(result).toContainText('分情形');
-  await click(page, '修改回答');
-  await page.getByLabel('不设常设全国政府', { exact: true }).check();
+  await expect(page.locator('#match-details')).toContainText('1 个通过情境核对');
+  await button(page, '修改回答').last().click();
+  await click(page, '不支持');
   await click(page, '保存修改');
   await click(page, '答题卡');
-  await expect(result).toContainText('0 个可比较');
-  await expect(result).not.toContainText('定期举行选举');
-  expect((await progress(page)).adaptive.checks.power).toBeUndefined();
+  await expect(page.locator('#match-details')).toContainText('分情形');
+  await button(page, '修改回答').first().click();
+  await click(page, '不支持');
+  page.once('dialog', dialog => dialog.accept());
+  await click(page, '保存修改');
+  await expect(page.locator('#proposition')).toContainText('各地自行处理');
+  expect(Object.keys((await progress(page)).adaptive.answers)).toEqual(['power/central']);
 });
 
 test('自愿结社追问随改答更新匹配，刷新后仅保留有效回答', async ({ page }) => {
-  await page.goto('/');
-  await click(page, '开始测试');
-  await page.getByLabel('不设常设全国政府', { exact: true }).check();
-  await click(page, '提交并继续');
-  await click(page, '答题卡');
-  const group = page.locator('.branch-special summary').first();
-  await group.click();
-  const choices = index => page.locator('input[name="special-selfRule-' + index + '"]');
-  for (const index of [0, 1, 2, 3]) await choices(index).first().check();
-  const result = page.locator('.branch-result');
-  await expect(result).toContainText('无政府共产主义');
-  await choices(3).nth(1).check();
-  await expect(result).toContainText('无政府资本主义');
+  await start(page);
+  await completeRound(page, roles.find(r => r.name === '自治公社成员'), emptySession());
+  await expect(page.locator('.branch-result h2')).toHaveText('无政府共产主义');
+  await expect(page.locator('#match-details')).not.toContainText('0 个通过情境核对');
+  await page.locator('.followup-evidence summary').click();
+  await page.locator('.followup-evidence .evidence-row').last().getByRole('button').click();
+  await expect(page.locator('.branch-record').last()).toBeFocused();
+  await button(page, '修改回答').last().click();
+  await click(page, '不支持');
+  await click(page, '保存修改');
+  await expect(page.locator('#proposition')).toContainText('私人产权');
+  await click(page, '支持');
   await page.reload();
-  await click(page, '答题卡');
-  await expect(result).toContainText('无政府资本主义');
-  await group.click();
-  await choices(0).nth(1).check();
-  await expect(choices(1)).toHaveCount(0);
-  await expect(result).not.toContainText('无政府资本主义');
-  expect((await progress(page)).adaptive.special.selfRule).toHaveLength(1);
+  await expect(page.locator('.branch-result h2')).toHaveText('无政府资本主义');
+  await page.locator('.answer-records > summary').click();
+  await page.locator('.branch-record').filter({ hasText: '取代政府' }).getByRole('button').click();
+  await click(page, '不确定');
+  page.once('dialog', dialog => dialog.accept());
+  await click(page, '保存修改');
+  await page.reload();
+  await expect(page.locator('#proposition')).toContainText('常设地方政府');
+  await click(page, '支持');
+  await expect(page.locator('.branch-result h2')).toHaveText('地方政府自治');
+  expect(schedule((await progress(page)).adaptive.answers).rows.some(r => r.type === 'production')).toBe(false);
 });
 
-test('混合立场保留不同领域的核对依据，公交和一般市场分别判断', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
+test('混合立场保留不同领域的依据，市场与公交分别判断', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 660 });
   await openRole(page, '支持传统家庭与普遍福利的乡镇医生');
-  const result = page.locator('.branch-result');
-  await expect(result.locator('h2')).toHaveText('暂未确定整体流派');
-  const summary = result.locator('.branch-references summary').first();
-  for (const name of ['社会保守主义', '自由民主主义', '普惠型福利']) await expect(summary).toContainText(name);
-  await summary.click();
-  await expect(result.locator('.branch-references')).toContainText('存在分歧');
-  await result.locator('summary').filter({ hasText: /^经济制度/ }).click();
-  const policy = result.locator('input[name="verify-market:policy"]');
-  await expect(policy.nth(1)).toBeChecked();
-  await expect(result.getByText('以公共机构经营为主', { exact: true })).toBeVisible();
+  const references = page.locator('.branch-references');
+  await references.locator('summary').click();
+  for (const name of ['社会保守主义', '自由民主主义', '普惠型福利']) await expect(references).toContainText(name);
+  await expect(references).toContainText('存在分歧');
+  await page.locator('.answer-records > summary').click();
+  await page.getByRole('searchbox').fill('日用品');
+  await expect(page.locator('.branch-record strong')).toHaveText('支持');
+  await page.getByRole('searchbox').fill('城市公交主要由公共机构经营');
+  await expect(page.locator('.branch-record strong')).toHaveText('支持');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test('修改一般市场主张立即撤回对应确认和失效的税收追问', async ({ page }) => {
+test('修改一般市场主张撤回相关确认和税收追问', async ({ page }) => {
   await openRole(page, '最小政府');
-  const result = page.locator('.branch-result');
-  await expect(result.locator('h2')).toHaveText('自由意志主义');
-  await result.locator('summary').filter({ hasText: /^经济制度/ }).click();
-  await result.locator('input[name="verify-market:policy"]').first().check();
-  await expect(result.locator('input[name="verify-market:context"]:checked')).toHaveCount(0);
-  await expect(result).not.toContainText('自由意志主义');
+  await expect(page.locator('.branch-result h2')).toHaveText('自由意志主义');
+  await page.locator('.answer-records > summary').click();
+  await page.locator('.branch-record').filter({ hasText: '一般商品和服务主要由公共机构' }).getByRole('button').click();
+  await click(page, '支持');
+  page.once('dialog', dialog => dialog.accept());
+  await click(page, '保存修改');
   await page.reload();
   const saved = (await progress(page)).adaptive;
-  expect(saved.checks['market:policy']).toBe('a');
-  expect(saved.checks['market:context']).toBeUndefined();
-  expect(saved.special.minimum).toBeUndefined();
-  await expect(result).not.toContainText('自由意志主义');
+  expect(saved.answers['market/position/a'].reply).toBe('yes');
+  expect(saved.answers['market/check/b']).toBeUndefined();
+  expect(schedule(saved.answers).special.minimum).toBeUndefined();
+  await expect(page.locator('#proposition')).toContainText('日用品');
+  await click(page, '支持');
+  await expect(page.locator('.branch-result')).not.toContainText('自由意志主义');
+});
+
+test('细分中途可以返回答卷，再次继续保留当前问题和说明', async ({ page }) => {
+  await start(page);
+  for (let i = 0; i < 3; i++) await click(page, '不支持');
+  await click(page, '继续细分');
+  await click(page, '支持');
+  const current = await page.locator('#proposition').innerText();
+  await page.locator('.question-tools summary').click();
+  await page.getByLabel('补充说明').fill('我想再考虑一下');
+  await click(page, '查看答卷');
+  await page.reload();
+  await click(page, '继续细分');
+  await expect(page.locator('#proposition')).toHaveText(current);
+  await expect(page.getByLabel('补充说明')).toHaveValue('我想再考虑一下');
 });

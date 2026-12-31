@@ -1,84 +1,101 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import Question from '../../src/components/SurveyQuestion.jsx';
-import { addChoice, allowed, edition, questionAt, selection, topics } from '../../src/lib/adaptive/engine.js';
-import { examples } from './contexts.js';
-import '../../src/styles-base.css';
-import '../../src/styles-survey.css';
-import '../../src/styles-adaptive.css';
+import { edition, replies, schedule } from '../../src/lib/adaptive/engine.js';
+import { topics } from '../../src/lib/surveyBank.js';
+import { answer, contexts, describePrior, pendingQuestion } from './contexts.js';
 import './questions.css';
-
-const blank = { key: '', more: false, note: '' };
 
 function Trial({ id, prior }) {
   const [steps, setSteps] = useState([]);
-  const [draft, setDraft] = useState(blank);
-  const panel = useRef(null);
-  const history = steps.at(-1)?.history || prior;
-  const { card, why } = questionAt(history, id, steps.length);
+  const [note, setNote] = useState('');
+  const heading = useRef(null);
+  const focusAfterAction = useRef(false);
+  const answers = steps.at(-1) ?? prior;
+  const plan = schedule(answers);
+  const question = pendingQuestion(plan, id);
+  const why = plan.skipped.find(item => item.id === id)?.why;
   useLayoutEffect(() => {
-    if (steps.length || draft.key) panel.current.focus();
+    if (focusAfterAction.current) heading.current.focus();
   }, [steps]);
-  const submit = event => {
-    event.preventDefault();
-    const choice = selection(history, card, draft.key, draft.more);
-    setSteps([...steps, { history: addChoice(history, card, ...choice), draft, question: card.q }]);
-    setDraft(blank);
-  };
-  const back = () => {
-    setDraft(steps.at(-1).draft);
+
+  function choose(reply) {
+    focusAfterAction.current = true;
+    setSteps([...steps, answer(answers, question, reply, note)]);
+    setNote('');
+  }
+
+  function back() {
+    focusAfterAction.current = true;
+    setNote(plan.rows.at(-1).note);
     setSteps(steps.slice(0, -1));
-  };
-  return <section ref={panel} tabIndex={-1} className="branch review-trial">
-    {steps.length > 0 && <button type="button" className="survey-link" onClick={back}>上一步</button>}
-    {card ? <form onSubmit={submit}>
-      <Question card={card} draft={draft} update={setDraft} history={history} />
-      <button type="submit" className="survey-main" disabled={!allowed(card).includes(draft.key)}>提交并继续</button>
-    </form> : <div className="review-result">
-      <h1>本组结果</h1>
-      {steps.map(({ question, draft }, index) => <section key={index}>
-        <h2>{question}</h2>
-        <p>{history[id][index].text}</p>
-        {draft.note && <p>{draft.note}</p>}
-      </section>)}
-      <p>{why}</p>
-      <button type="button" className="survey-main" onClick={() => { setSteps([]); setDraft(blank); }}>重新试答</button>
+  }
+
+  function restart() {
+    focusAfterAction.current = true;
+    setSteps([]);
+    setNote('');
+  }
+
+  return <section className="review-trial">
+    {question ? <div className="review-question" data-question-key={question.key}>
+      {question.scene && <p className="review-scene">{question.scene}</p>}
+      <h1 ref={heading} tabIndex={-1}>{question.statement}</h1>
+      <label htmlFor="review-note">补充说明（选填）</label>
+      <textarea id="review-note" maxLength={360} value={note} onChange={event => setNote(event.target.value)} />
+      <div className="review-replies" role="group" aria-label="回答">
+        {Object.entries(replies).map(([reply, label]) =>
+          <button key={reply} type="button" onClick={() => choose(reply)}>{label}</button>)}
+      </div>
+    </div> : <div className="review-result">
+      <h1 ref={heading} tabIndex={-1}>{steps.length ? '试答结束' : '当前前置条件下跳过该议题'}</h1>
+      {why && <p>{why}</p>}
+      {steps.length > 0 && <ol>
+        {plan.rows.slice(-steps.length).map(row => <li key={row.key}>
+          {row.scene && <p>{row.scene}</p>}
+          <p>{row.statement}</p>
+          <p><strong>{replies[row.reply]}</strong></p>
+          {row.note && <p className="review-note">{row.note}</p>}
+        </li>)}
+      </ol>}
+    </div>}
+    {steps.length > 0 && <div className="review-actions">
+      <button type="button" onClick={back}>上一步</button>
+      {!question && <button type="button" onClick={restart}>重新试答</button>}
     </div>}
   </section>;
 }
 
 function Review() {
-  const [id, setId] = useState(topics[0].id);
+  const [index, setIndex] = useState(0);
   const [route, setRoute] = useState(0);
-  const index = topics.findIndex(topic => topic.id === id);
-  const routes = examples.get(id);
-  const prior = routes[route];
-  const choose = next => { setId(next); setRoute(0); };
-  return <div className="survey-app review-app">
+  const { id } = topics[index];
+  const routes = contexts.get(id);
+  const { answers, prior } = routes[route];
+  const choose = next => { setIndex(next); setRoute(0); };
+  return <div className="review-app">
     <header><strong>题库审阅</strong><span>{topics.length} 个议题 · 第 {edition} 稿</span><span>试答不保存</span></header>
     <main className="review-layout">
       <aside>
         <label htmlFor="review-topic">议题</label>
         <div className="review-topics">
-          <select id="review-topic" value={id} onChange={event => choose(event.target.value)}>
-            {topics.map(topic => <option key={topic.id} value={topic.id}>{topic.ix} · {topic.title}</option>)}
+          <select id="review-topic" value={id} onChange={event => choose(topics.findIndex(topic => topic.id === event.target.value))}>
+            {topics.map((topic, i) => <option key={topic.id} value={topic.id}>{i + 1} · {topic.title}</option>)}
           </select>
-          <button type="button" aria-label="上一议题" disabled={!index} onClick={() => choose(topics[index - 1].id)}><ChevronLeft /></button>
-          <button type="button" aria-label="下一议题" disabled={index === topics.length - 1} onClick={() => choose(topics[index + 1].id)}><ChevronRight /></button>
+          <button type="button" aria-label="上一议题" disabled={!index} onClick={() => choose(index - 1)}>‹</button>
+          <button type="button" aria-label="下一议题" disabled={index === topics.length - 1} onClick={() => choose(index + 1)}>›</button>
         </div>
         <label htmlFor="review-route">前置回答</label>
         <select id="review-route" value={route} onChange={event => setRoute(Number(event.target.value))}>
-          {routes.map((item, i) => <option key={i} value={i}>{i + 1} · {Object.values(item).flat().map(row => row.text).join(' → ') || '无前置回答'}</option>)}
+          {routes.map(({ prior }, i) => <option key={i} value={i}>
+            {prior.length ? describePrior(prior.at(-1)) : '无前置回答'}
+          </option>)}
         </select>
-        {Object.keys(prior).length > 0 && <details className="review-originals" key={id + route}>
-          <summary>查看前置问题</summary>
-          {Object.entries(prior).flatMap(([name, rows]) => rows.map((row, stage) => <p key={name + stage}>
-            {questionAt(prior, name, stage).card.q}<b>{row.text}</b>
-          </p>))}
+        {prior.length > 0 && <details className="review-originals" key={id + route}>
+          <summary>查看前置问题及回答</summary>
+          {prior.map(row => <p key={row.key}>{row.statement}<strong>{replies[row.reply]}</strong></p>)}
         </details>}
       </aside>
-      <Trial key={id + route} id={id} prior={prior} />
+      <Trial key={id + route} id={id} prior={answers} />
     </main>
   </div>;
 }

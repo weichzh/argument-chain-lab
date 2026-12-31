@@ -30,7 +30,7 @@ function FieldPositions({ fields, current, reader, highlight, groups }) {
   </div>;
 }
 
-export default function ReportComposition({ title, cards, position, survey, onLocal, reader, continuation, children }) {
+export default function ReportComposition({ title, cards, position, survey, onLocal, reader, continuation, children, overview }) {
   const { idea, groups, fields, overall } = position;
   const [focus, select] = useState(null);
   const [hovered, highlight] = useState(null);
@@ -40,13 +40,13 @@ export default function ReportComposition({ title, cards, position, survey, onLo
   return <div className={'report-hero' + (empty ? ' empty-report' : '')}>
     <div className="report-primary">
       <div className="school-heading">
-        <div className="position-title">
+        {overview || <div className="position-title">
           <h1 tabIndex={-1}>{title || '立场'}</h1>
           {overall ? <button type="button" id="overall" className="overall-school"
             onClick={event => reader.start({ kind: 'overall' }, event.currentTarget)}>
             跨领域参照<strong>{overall.name}</strong>
           </button> : <span className="overall-missing">暂未找到跨领域参照</span>}
-        </div>
+        </div>}
         {empty ? <p>{idea}</p> : <FieldPositions groups={groups} fields={fields} current={current} reader={reader} highlight={highlight} />}
       </div>
       {empty ? continuation : <ReportActions cards={cards} field={field}

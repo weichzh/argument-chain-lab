@@ -149,7 +149,9 @@ function voluntaryMatch(survey, group, power) {
 
 function challengedMatch(survey, groups) {
   const refusals = groups.filter(group => group.trail.some(rejectsPremise));
-  const voluntary = refusals.find(group => !['disputed', 'revised'].includes(group.status) && group.trail[1]?.choice === 'voluntary');
+  const voluntary = refusals.find(group => !['disputed', 'revised'].includes(group.status)
+    && group.trail[1]?.choice === 'voluntary'
+    && !group.trail.some(row => row.kind === 'waterAuthority' && row.choice === 'permanent'));
   if (voluntary) return voluntaryMatch(survey, voluntary, groups.find(group => group.topic.id === 'power'));
   if (refusals.length < 2) return null;
   const match = focusedIdea(survey, groups.filter(group => !refusals.includes(group)));

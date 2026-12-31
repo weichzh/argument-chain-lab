@@ -1,6 +1,16 @@
 import { byTopic } from '../surveyBank.js';
 
 const positions = {
+  power: [
+    '全国政府必须定期通过选举获得授权，才能继续执政吗？',
+    '政府留任须定期获得选举授权', '政府可不经定期选举留任',
+    '如果这届政府一直很受欢迎，是否仍须定期通过选举获得授权？',
+  ],
+  workplace: [
+    '大型企业决定裁员或搬迁时，职工代表应有表决权吗？',
+    '职工代表有表决权', '表决权归出资方',
+    '在决定是否关闭一家工厂时，职工代表应有表决权吗？',
+  ],
   referendum: [
     '本地重大公共项目必须交给居民直接投票决定吗？',
     '必须由居民直接投票', '可以采用其他决定办法',
@@ -98,23 +108,13 @@ const positions = {
   ],
 };
 
-export function positionFor(id, item, checks) {
-  const variant = id === 'world' && item.row.card.stage === 0 ? 'arbitration' : id;
-  const [statement, a, b, question] = positions[variant];
+export function measure(id, state) {
   const main = byTopic.get(id).main;
+  const key = id === 'world' && state.gates.arbitration === 'no' ? 'arbitration' : id;
+  if (!Object.hasOwn(positions, key)) return main;
+  if (id === 'labour' && state.positions.labour !== 'floor') return main;
+  if (['referendum', 'executive'].includes(id) && state.gates.city === 'yes') return main;
+  const [statement, a, b, question] = positions[key];
   const options = { a, b, unsure: main.options.unsure };
-  if (id === 'market') {
-    const key = 'market:policy';
-    const choice = checks[key];
-    item.position = { key, question: statement, options: { ...options, different: '按行业区分或另有主张' }, choice };
-    item.side = ['a', 'b'].includes(choice) ? choice : null;
-  }
   return { ...main, statement, options, directions: { a, b }, conditions: [{ question }] };
-}
-
-export function checkTopic(key) {
-  const [id, suffix] = key.split(':');
-  if (!suffix && key === id) return id;
-  if (key === 'market:policy' || (Object.hasOwn(positions, id) && key === id + ':context')) return id;
-  return null;
 }

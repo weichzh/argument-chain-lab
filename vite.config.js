@@ -28,7 +28,7 @@ export default defineConfig({
     rolldownOptions: {
       output: { codeSplitting: { groups: [
         { name: 'survey-bank', test: /src\/data\/survey(?:\/[^/]+)?\.json$/ },
-        { name: 'adaptive', test: /src\/(?:lib\/adaptive\/|data\/adaptive\.json$)/ },
+        { name: 'adaptive', test: /src\/lib\/adaptive\// },
       ] } },
     },
   },

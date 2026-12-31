@@ -1,134 +1,105 @@
-import { scoreAdaptive } from '../src/lib/adaptive/scoring.js';
 import assert from 'node:assert/strict';
-import rules from '../src/data/adaptiveScoring.json' with { type: 'json' };
-import { examples } from './review/contexts.js';
-import { addChoice, allowed, preview, questionAt, schedule, selection, topics } from '../src/lib/adaptive/engine.js';
-import { change, emptySession, pick, restoreSession, rowsFor, submit } from '../src/lib/adaptive/session.js';
+import { byTopic } from '../src/lib/surveyBank.js';
+import { details } from '../src/lib/adaptive/details.js';
+import { edition, replies, schedule } from '../src/lib/adaptive/engine.js';
+import { evaluateAdaptive } from '../src/lib/adaptive/scoring.js';
+import { change, emptySession, restoreSession, resume, submit, undo } from '../src/lib/adaptive/session.js';
+import { shareChoices } from '../src/lib/reportSnapshot.js';
+import { answer, contexts, pendingQuestion } from './review/contexts.js';
 
-const wording = new Set();
-const counts = [0, 0, 0];
-let actions = 0;
-function walk(history, id, stage) {
-  const { card } = questionAt(history, id, stage);
-  assert.ok(card.q && card.title && card.stage === stage && stage <= 2, id);
-  counts[stage]++;
-  for (const option of Object.values(card.choices)) wording.add(JSON.stringify([id, card.q, option.text]));
-  for (const key of allowed(card)) {
-    const follow = preview(history, card, key);
-    const draft = [...key].reduce((prev, symbol) => pick(card, prev, symbol), { key: '' });
-    assert.equal(draft.key, key);
-    for (const more of follow?.type === 'optional' ? [false, true] : [false]) {
-      const pair = selection(history, card, key, more);
-      assert.deepEqual(pair, [key, more]);
-      const next = addChoice(history, card, ...pair);
-      assert.ok(next[id][stage].text);
-      actions++;
-      const expected = more || follow?.type === 'required' ? follow.q : follow?.plainQuestion;
-      assert.equal(questionAt(next, id, stage + 1).card?.q, expected, [id, stage, key].join('/'));
-      if (expected) walk(next, id, stage + 1);
+assert.deepEqual(replies, { yes: '支持', no: '不支持', unsure: '不确定' });
+assert.equal(byTopic.size, 84);
+assert.equal(Object.keys(details).length, 33);
+const reached = new Set();
+const variations = new Set();
+const prompts = new Map();
+let transitions = 0;
+
+function walk(answers, id) {
+  const plan = schedule(answers);
+  const prompt = pendingQuestion(plan, id);
+  if (!prompt) return;
+  const { key, statement, scene, kind } = prompt;
+  assert.ok(statement && key && !Object.hasOwn(answers, key), key);
+  assert.ok(!/请选择|多选|同时勾选|上述选项|其他主张/.test(statement), key);
+  const text = [statement, scene];
+  if (prompts.has(key)) assert.deepEqual(prompts.get(key), text, key);
+  prompts.set(key, text);
+  reached.add(id);
+  if (['detail', 'alternative'].includes(kind) && !prompt.group) variations.add(statement);
+  for (const reply of Object.keys(replies)) {
+    const next = answer(answers, prompt, reply, '给自己看的原话');
+    const updated = schedule(next);
+    transitions++;
+    assert.equal(updated.rows.length, Object.keys(next).length);
+    assert.equal(updated.rows.at(-1).key, key);
+    assert.equal(updated.rows.at(-1).reply, reply);
+    assert.ok(!updated.queue.some(q => q.key === key));
+    if (kind === 'position' && reply === 'unsure') {
+      assert.equal(updated.positions[id], 'unsure');
+      assert.equal(updated.checks[id], undefined);
     }
+    if (kind === 'check') {
+      assert.equal(updated.checks[id], reply);
+      const evidence = evaluateAdaptive(next).score.sources.find(row => row.id === id);
+      assert.equal(evidence.confirmed, reply === 'yes', key);
+    }
+    walk(next, id);
   }
 }
-
-for (const [id, routes] of examples) {
-  for (const history of routes) walk(history, id, 0);
+for (const [id, routes] of contexts) {
+  for (const context of routes) walk(context.answers, id);
 }
-assert.deepEqual(counts, [253, 615, 957]);
-assert.equal(actions, 23877);
-assert.equal(topics.length, 84);
-for (const [id, list] of Object.entries(rules)) {
-  for (const { question, choices, kind } of list) {
-    assert.ok(['direction', 'specific', 'position', 'approval'].includes(kind));
-    for (const [answer, side] of Object.entries(choices)) {
-      assert.ok(wording.has(JSON.stringify([id, question, answer])), id + ' ' + answer);
-      assert.ok(['a', 'b'].includes(side));
-    }
-  }
-}
+assert.deepEqual(reached, new Set(byTopic.keys()));
+assert.deepEqual(variations, new Set(Object.values(details).flatMap(Object.values)));
 
-for (const first of ['A', 'B', 'C', 'M', 'U', 'X', 'S']) {
-  let session = emptySession();
-  for (let i = 0; i < 252; i++) {
-    const { batch, done } = schedule(session.answers);
-    if (done) break;
-    for (const c of batch) {
-      const key = i === 0 ? first : c.combo?.keys || allowed(c)[0];
-      session.drafts[c.id] = { key, more: true, note: c.title };
-    }
-    session = submit(session, batch);
-    if (i < 3) assert.deepEqual(restoreSession(session), session);
-  }
-  assert.ok(schedule(session.answers).done);
+const vote = (...choices) => choices.reduce((s, reply) => submit(s, reply), emptySession());
+assert.equal(schedule(vote('yes').answers).current.key, 'power/position/a');
+assert.equal(schedule(vote('yes', 'no').answers).current.key, 'power/position/b');
+assert.equal(schedule(vote('no').answers).current.key, 'power/position/local');
+const none = vote('no', 'no', 'no');
+const unsure = vote('unsure', 'unsure', 'unsure', 'unsure', 'unsure');
+for (const session of [none, unsure]) {
+  assert.ok(session.report);
+  assert.equal(evaluateAdaptive(session.answers).score.match, null);
+  assert.deepEqual(evaluateAdaptive(session.answers).score.verified, []);
+  assert.equal(resume(session).report, false);
   assert.deepEqual(restoreSession(session), session);
-  const row = rowsFor(session)[0];
-  const changed = change(session, row, { key: first === 'C' ? 'A' : 'C', more: false, note: '改答' });
-  assert.deepEqual(restoreSession(changed), changed);
-  assert.equal(changed.answers.power.length, 1);
 }
-console.log('第八稿问卷通过', counts, actions);
+assert.equal(schedule(none.answers).positions.power, 'none');
+assert.equal(schedule(unsure.answers).positions.power, 'unsure');
+assert.match(shareChoices(none).main.headline, /都不支持/);
+assert.doesNotMatch(shareChoices(unsure).main.headline, /都不支持/);
+const amended = change(none, 'power/central', 'yes', '改答');
+assert.equal(amended.report, false);
+assert.equal(schedule(amended.answers).current.key, 'power/position/a');
+assert.deepEqual(undo(amended), { ...emptySession(), draft: '改答' });
+assert.equal(change(none, 'power/central', 'no', '补充理由').report, true);
+assert.throws(() => submit(none, 'no'));
+assert.throws(() => submit(emptySession(), 'A'));
+assert.throws(() => submit({ ...emptySession(), draft: '字'.repeat(361) }, 'yes'));
+for (const invalid of [
+  { edition: edition - 1 }, { answers: [] }, { answers: { 'power/position/a': { reply: 'yes', note: '' } } },
+  { answers: { 'power/central': { reply: 'constructor', note: '' } } }, { draft: null }, { roundStart: -1 },
+  { answers: { ...none.answers, 'power/check/b': { reply: 'yes', note: '' } } }, { report: 'yes' },
+]) assert.equal(restoreSession({ ...none, ...invalid }), null);
+console.log(reached.size + ' 个议题，共 ' + prompts.size + ' 道问题和 ' + transitions + ' 次选择，含 ' + variations.size + ' 个补充问题。');
 
-function fullSession(first) {
-  let session = emptySession();
-  for (;;) {
-    const { batch, done } = schedule(session.answers);
-    if (done) return session;
-    for (const card of batch) {
-      session.drafts[card.id] = { key: allowed(card).includes(first) ? first : allowed(card)[0], more: true, note: '' };
-    }
-    session = submit(session, batch);
-  }
-}
-
-const submitted = fullSession('A');
-const records = rowsFor(submitted);
-const subset = (...ids) => records.filter(row => ids.includes(row.card.id));
-const core = subset('power', 'labour', 'income', 'welfare');
-const preliminary = scoreAdaptive(core);
-assert.equal(preliminary.overall, null);
-assert.deepEqual(preliminary.references.map(item => item.name), ['社会民主主义']);
-assert.equal(preliminary.sources.find(item => item.id === 'welfare').confirmed, true);
-const checks = { power: 'a', labour: 'a', income: 'a' };
-assert.equal(scoreAdaptive(core, checks).overall, '社会民主主义');
-assert.equal(scoreAdaptive(core, { ...checks, income: 'b' }).overall, null);
-assert.equal(scoreAdaptive(core, { ...checks, power: 'unsure' }).overall, null);
-assert.equal(scoreAdaptive(core.filter(row => row.card.stage === 0)).sources.some(item => item.id === 'labour'), false);
-assert.equal(scoreAdaptive(subset('executive')).sources[0].side, 'b');
-assert.equal(scoreAdaptive(subset('property')).sources[0].side, 'b');
-assert.equal(scoreAdaptive(subset('market'), { market: 'a' }).sources[0].confirmed, false);
-assert.equal(scoreAdaptive(subset('market'), { market: 'a' }, { market: 'a' }).sources[0].confirmed, false);
-const market = scoreAdaptive(subset('market'), { 'market:policy': 'b', 'market:context': 'b' }).sources[0];
-assert.equal(market.side, 'b');
-assert.equal(market.confirmed, true);
-for (const key of ['U', 'S', 'X']) {
-  const result = scoreAdaptive(rowsFor(fullSession(key)));
-  assert.equal(result.sources.length, 0);
-  assert.equal(result.references.length, 0);
-  assert.equal(result.overall, null);
-}
-const checkedSession = { ...submitted, checks, endorsements: {} };
-assert.deepEqual(restoreSession({ ...checkedSession, endorsements: { market: 'a' } }), checkedSession);
-const amended = change(checkedSession, records[0], { key: 'C', more: false, note: '' });
-assert.equal(amended.checks.power, undefined);
-assert.ok(!scoreAdaptive(rowsFor(amended), amended.checks).sources.some(item => item.id === 'power'));
-
-function scorePath(path) {
-  let answers = {};
-  for (const [id, tokens] of Object.entries(path)) {
-    for (const [stage, key] of [...tokens].entries()) {
-      const { card } = questionAt(answers, id, stage);
-      assert.ok(allowed(card).includes(key), id + ' ' + key);
-      answers = addChoice(answers, card, key, false);
-    }
-  }
-  return scoreAdaptive(rowsFor({ answers, notes: {} }));
-}
-
-const legislature = scorePath({ power: 'A', court: 'AAA', emergency: 'MDA' });
-const emergency = legislature.sources.find(item => item.id === 'emergency');
-assert.equal(emergency.side, 'a');
-assert.equal(emergency.answer, '先经议会批准');
-assert.match(emergency.check.question, /议会/);
-const decentralized = scorePath({ power: 'CB', court: 'AA', emergency: 'MDA' });
-assert.ok(!decentralized.sources.some(item => ['emergency', 'court', 'power'].includes(item.id)));
-assert.doesNotMatch(JSON.stringify(decentralized), /议会/);
-console.log('第八稿问卷流派匹配与核对通过');
+const tape = digits => vote(...[...digits].map(digit => ['', 'yes', 'no', 'unsure'][digit]));
+const at = digits => shareChoices(tape(digits));
+const representative = at('1112213333');
+assert.match(representative.main.headline, /民选代表授权/);
+assert.match(representative.fields.get('government').agreement, /由选民选出的代表表决/);
+assert.doesNotMatch(representative.fields.get('government').agreement, /由选民投票决定/);
+const permanent = at('21112211');
+assert.match(permanent.main.headline, /地方政府自治/);
+assert.doesNotMatch(JSON.stringify(permanent.options), /取代政府|自愿结社/);
+assert.match(at('1211123111212').main.headline, /世袭君主亲政/);
+assert.match(at('2111121').main.headline, /无政府资本主义/);
+assert.doesNotMatch(schedule(tape('2111121').answers).current.statement, /常设地方政府/);
+const reordered = vote('yes', 'yes', 'yes', 'yes');
+const withNote = submit({ ...reordered, draft: '言论题原话' }, 'yes');
+const revised = change(withNote, 'power/position/a', 'no', '');
+assert.equal(undo(revised), revised);
+assert.equal(revised.draft, '');
+assert.equal(revised.answers['speech/position/a'].note, '言论题原话');

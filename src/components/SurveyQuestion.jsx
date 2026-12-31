@@ -1,39 +1,51 @@
-import React from 'react';
-import { allowed, instructions, preview } from '../lib/adaptive/engine.js';
-import { pick } from '../lib/adaptive/session.js';
+import React, { useEffect } from 'react';
+import { ArrowLeft, MessageSquarePlus } from 'lucide-react';
+import { replies } from '../lib/adaptive/engine.js';
+import { reportDomains, domainOf } from '../data/reportDomains.js';
 
-export default function Question({ card, history, draft, update }) {
-  const { key, more, note } = draft;
-  const follow = allowed(card).includes(key) && preview(history, card, key);
-  const combo = card.combo;
-  const choices = Object.keys(card.choices);
-  const option = symbol => {
-    const multiple = combo?.keys.includes(symbol);
-    const checked = multiple ? key.includes(symbol) : key === symbol;
-    return <label className="branch-choice" key={symbol}>
-      <input type={multiple ? 'checkbox' : 'radio'} name={card.id} checked={checked}
-        onChange={() => update(pick(card, draft, symbol))} />
-      <span>{card.choices[symbol].text}{symbol === 'M' && card.comboHint && '（' + card.comboHint + '）'}</span>
-    </label>;
-  };
-  return <section className="branch-question" aria-labelledby={card.id}>
-    <div className="branch-meta">{card.title} · {card.stage ? '追问 ' + card.stage : '初答'}</div>
-    {card.scope && <p>{card.scope}</p>}
-    {card.caption && <p>{card.caption}</p>}
-    <h2 id={card.id}>{card.q}</h2>
-    {combo && <>
-      <p>{combo.notice || instructions[combo.mode][0]}</p>
-      {[...combo.keys].map(option)}
-      <p>或单选以下一项</p>
-    </>}
-    {choices.filter(k => !combo?.keys.includes(k)).map(option)}
-    {follow?.type === 'optional' && <label className="branch-extra">
-      <input type="checkbox" checked={more} onChange={() => update({ ...draft, more: !more })} />
-      我还想回答「{follow.name}」
-    </label>}
-    {follow && (more || follow.type === 'required' || follow.plainQuestion) &&
-      <p>接下来会问　{more || follow.type === 'required' ? follow.q : follow.plainQuestion}</p>}
-    <textarea aria-label={card.title + '补充说明'} placeholder="补充说明（选填）" rows={2}
-      value={note} onChange={e => update({ ...draft, note: e.target.value })} />
+const choices = Object.entries(replies);
+const domainLabels = new Map(reportDomains.map(field => [field.id, field.title]));
+
+export default function Question({ question, number, note, write, choose, previous, editing, selected, blocked }) {
+  const { id, scene, statement, kind } = question;
+  const prompt = kind === 'check' ? '在这种情况下，你还支持吗？' : '你支持吗？';
+  useEffect(() => {
+    if (blocked) return;
+    const press = event => {
+      if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+        || event.isComposing || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (/^[123]$/.test(event.key)) {
+        event.preventDefault();
+        choose(choices[Number(event.key) - 1][0]);
+      }
+    };
+    globalThis.addEventListener('keydown', press);
+    return () => globalThis.removeEventListener('keydown', press);
+  }, [choose, blocked]);
+  return <section className="branch-question" aria-labelledby="proposition">
+    <div className="branch-meta">
+      <span>第 {number} 题</span><span>{domainLabels.get(domainOf.get(id))}</span>
+      {editing && <span>修改回答</span>}
+    </div>
+    <div className="proposition" aria-live="polite" aria-atomic="true">
+      {scene && <p className="question-scene">{scene}</p>}
+      <h1 id="proposition">{statement}</h1>
+      {!statement.endsWith('？') && !scene?.endsWith('？') && <p className="question-prompt">{prompt}</p>}
+    </div>
+    <div className="vote-options" role="group" aria-labelledby="proposition">
+      {choices.map(([key, title], index) =>
+        <button type="button" key={key} data-vote={key} aria-keyshortcuts={String(index + 1)}
+          aria-pressed={editing ? key === selected : undefined} onClick={() => choose(key)}>
+          {title}<kbd aria-hidden="true">{index + 1}</kbd>
+        </button>)}
+    </div>
+    <div className="question-tools">
+      {previous && <button type="button" onClick={previous}><ArrowLeft size={16} />上一题</button>}
+      <details open={Boolean(note) || editing}>
+        <summary><MessageSquarePlus size={16} />补充说明</summary>
+        <textarea aria-label="补充说明" rows={3} value={note} maxLength={360} placeholder="可以写下条件、其他主张或拿不准的地方"
+          onChange={event => write(event.target.value)} />
+      </details>
+    </div>
   </section>;
 }

@@ -4,6 +4,7 @@ from re import fullmatch
 from routing import check, fields, new_state, text
 
 ANSWERS = {"kind", "topic", "situation", "question", "choice", "label", "note"}
+THREE_LABELS = {"yes": "支持", "no": "不支持", "unsure": "不确定"}
 DECISIONS = {
     "opening",
     "mirror",
@@ -644,9 +645,57 @@ def from_adaptive(session, data):
     return new_state(session, True, [item], web)
 
 
+def from_three(session, data):
+    fields(data, {"schema", "version", "topic", "answers"})
+    topic = text(data.get("topic"), 48)
+    rows = data.get("answers")
+    check(isinstance(rows, list) and 1 <= len(rows) <= 64, "需要 1 至 64 条单题回答。")
+    supported = []
+    for index, row in enumerate(rows):
+        fields(row, ANSWERS)
+        check(row.keys() == ANSWERS, "本题的回答字段不完整。")
+        check(row["topic"] == data["topic"], "不能混合不同主题。")
+        kind = "followup" if index else "opening"
+        check(row["kind"] == kind, "回答顺序无效。")
+        question = row["question"]
+        check(isinstance(question, str) and question.strip(), "需要提供问题文本。")
+        check(
+            isinstance(row["situation"], str) and isinstance(row["note"], str),
+            "题设或补充文字无效。",
+        )
+        choice = row["choice"]
+        check(
+            isinstance(choice, str) and choice in THREE_LABELS
+            and row["label"] == THREE_LABELS[choice],
+            "回答与选项文字不符。",
+        )
+        if choice == "yes":
+            supported.append(index)
+
+    focus = supported[-1] if supported else len(rows) - 1
+    row = rows[focus]
+    choice = row["choice"]
+    item = {
+        "topic": topic,
+        "quote": row["label"],
+        "signal": "unsure" if choice == "unsure" else "said",
+    }
+    move = {"yes": "reason", "no": "own_reason", "unsure": "uncertainty"}[choice]
+    web = {
+        "version": 4,
+        "answers": rows,
+        "focus": focus,
+        "tested": [],
+        "next": "example" if row["note"].strip() else move,
+    }
+    return new_state(session, True, [item], web)
+
+
 def from_web(session, data):
     fields(data, {"schema", "version", "topic", "answers", "focus", "subject"})
     if data.get("schema") == "stance-interview-topic" and type(data.get("version")) is int:
+        if data["version"] == 4:
+            return from_three(session, data)
         if data["version"] == 3:
             return from_adaptive(session, data)
         if data["version"] == 2:

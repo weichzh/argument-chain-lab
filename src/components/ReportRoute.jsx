@@ -1,16 +1,17 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { decodeReport, encodeReport, headlineParts, reportHash } from '../lib/reportSnapshot.js';
+import { agreementLabel, decodeReport, encodeReport, headlineParts, reportHash } from '../lib/reportSnapshot.js';
 import { SurveyHeader } from './Landing.jsx';
 import { dialogueContours, dialoguePaths } from '../lib/dialogueMark.js';
 import ReportActions from './ReportActions.jsx';
 import SurveyReport from './SurveyReport.jsx';
 import SurveyAnswers from './SurveyAnswers.jsx';
+import LegacySurveyAnswers from './LegacySurveyAnswers.jsx';
 
 export function SavedReport({ saved, onBack }) {
   useEffect(() => {
     globalThis.scrollTo({ top: 0, behavior: 'instant' });
-    document.querySelector('.school-heading h1')?.focus({ preventScroll: true });
+    document.querySelector('main h1')?.focus({ preventScroll: true });
   }, []);
   return <div className="app-root survey-app">
     <header className="survey-header">
@@ -18,7 +19,8 @@ export function SavedReport({ saved, onBack }) {
       <span>保存于 {new Date(saved.savedAt).toLocaleDateString('zh-CN')}</span>
     </header>
     <main className="survey-body survey-wide">
-      {saved.survey.edition ? <SurveyAnswers session={saved.survey} /> : <SurveyReport survey={saved.survey} />}
+      {saved.original ? <LegacySurveyAnswers report={saved.original} />
+        : saved.survey.edition ? <SurveyAnswers session={saved.survey} /> : <SurveyReport survey={saved.survey} />}
     </main>
   </div>;
 }
@@ -51,7 +53,7 @@ function SharedReport({ card, enter }) {
         {heading.title && <p className="shared-domain">{heading.title}</p>}
         <h1 tabIndex={-1} aria-label={card.headline} style={{ '--characters': heading.name.length }}>{heading.name}</h1>
         {card.agreement && <section className="shared-agreement">
-          <h2>认同</h2>
+          <h2>{agreementLabel(heading.title)}</h2>
           <p>{card.agreement.split(/(?<=[，；。！？])/u).map((clause, index) =>
             <span key={index}>{clause}</span>)}</p>
         </section>}

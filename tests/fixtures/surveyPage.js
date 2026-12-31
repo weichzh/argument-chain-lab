@@ -18,9 +18,8 @@ export async function restore(page, record) {
 }
 
 export async function openRole(page, name, note = '') {
-  const adaptive = replayAdaptive(roles.find(role => role.name === name));
-  adaptive.notes['power:0'] = note;
-  await restore(page, { storageVersion: 10, view: 'adaptive', adaptive });
+  const adaptive = replayAdaptive(roles.find(role => role.name === name), { note });
+  await restore(page, { storageVersion: 11, view: 'adaptive', adaptive });
   await expect(page.locator('h1')).toHaveText('我的答卷');
   return adaptive;
 }

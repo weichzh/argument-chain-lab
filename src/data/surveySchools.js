@@ -222,7 +222,7 @@ export const schools = [
   {
     name: '直接民主', kind: 'institution', core: { referendum: 'a', power: 'a' },
     related: { local: 'a', sortition: 'a', assembly: 'a' },
-    idea: '选出代表之后，居民仍可以直接决定具体议案。',
+    idea: '居民可以直接投票决定地方重大事务。',
     agreement: '支持定期选举，也让居民直接表决',
   },
   {

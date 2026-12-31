@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-generator';
 import { dialogueContours, dialoguePaths } from './dialogueMark.js';
-import { headlineParts, validPublicReport } from './reportSnapshot.js';
+import { agreementLabel, headlineParts, validPublicReport } from './reportSnapshot.js';
 
 const width = 1200;
 const height = 1500;
@@ -124,7 +124,7 @@ function paint(ctx, card, site) {
   ctx.fillText(name, center, card.agreement ? title ? 572 : 534 : 772, available);
   if (card.agreement) {
     type(ctx, 40, 600, blue, 'center');
-    ctx.fillText('认同', center, 744);
+    ctx.fillText(agreementLabel(title), center, 744);
     rule(ctx, center - 254, center - 86, 744);
     rule(ctx, center + 86, center + 254, 744);
     agreementBlock(ctx, card.agreement, available);

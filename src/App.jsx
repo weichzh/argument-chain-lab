@@ -5,15 +5,15 @@ import LocalDataPanel from './components/LocalDataPanel.jsx';
 import Survey from './components/Survey.jsx';
 import { SavedReport } from './components/ReportRoute.jsx';
 import { useSurveySession } from './hooks/useSurveySession.js';
-import { schedule } from './lib/adaptive/engine.js';
+import { hasReport } from './lib/adaptive/session.js';
 
 export default function App({ destination }) {
   const { state, navigate, update, clear, error } = useSurveySession(destination);
   const [localOpen, setLocalOpen] = useState(false);
   const [saved, setSaved] = useState(null);
   const { view, adaptive } = state;
-  const started = Boolean(adaptive && (Object.keys(adaptive.answers).length || Object.keys(adaptive.drafts).length));
-  const completed = started && view !== 'adaptive' && schedule(adaptive.answers).done;
+  const started = Boolean(adaptive && (Object.keys(adaptive.answers).length || adaptive.draft));
+  const completed = hasReport(adaptive);
   const home = () => navigate('landing');
   const local = () => setLocalOpen(true);
   const close = useCallback(() => setLocalOpen(false), []);
@@ -34,7 +34,7 @@ export default function App({ destination }) {
     {view === 'landing' && <Landing {...entry} onSkill={() => navigate('skill')} onMethod={() => navigate('method')} />}
     {view === 'skill' && <SkillPage {...entry} />}
     {view === 'method' && <MethodPage {...entry} />}
-    {view === 'adaptive' && <Survey session={adaptive} update={update} home={home} local={local} />}
+    {view === 'adaptive' && <Survey blocked={localOpen} session={adaptive} update={update} home={home} local={local} />}
     {localOpen && <LocalDataPanel state={state} hasProgress={started} onReport={setSaved} onClear={clear} onClose={close} />}
   </div>;
 }

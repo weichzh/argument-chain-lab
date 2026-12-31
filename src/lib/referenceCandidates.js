@@ -46,7 +46,10 @@ function candidate(school, map, survey, supportsCore) {
   const supported = core.every(group => {
     const testedChange = survey.adaptive && group.topic.id === testedTopic && group.status === 'conditional'
       && !group.clarified?.conditional && group.trail.some(row => ['effect', 'mandate', 'minimum'].includes(row.kind));
-    return supportsCore(testedChange ? { ...group, status: group.responseStatus } : group, school.core[group.topic.id]);
+    const openMandate = school.requires === 'power.3' && survey.expertPanel && group.status === 'open'
+      && group.trail.some(row => row.kind === 'mandate' && row.choice === 'unsure');
+    const evidence = testedChange || openMandate ? { ...group, status: group.responseStatus } : group;
+    return supportsCore(evidence, school.core[group.topic.id]);
   });
   if (!admitsReference({
     supported,
@@ -74,12 +77,7 @@ function evaluate(template, map, survey, supportsCore) {
 }
 
 export function fit(template, map, survey) {
-  if (survey.adaptive && template.distinction) {
-    const [probe] = template.distinction;
-    const competingOwnership = probe === 'ownership' && map.get('workplace').side === 'a'
-      && (survey.workerOwnership || map.get('ownership').side === 'a');
-    if ((probe === 'minimum' || competingOwnership) && !meetsProbe(survey, template.distinction)) return null;
-  }
+  if (survey.adaptive && template.distinction && !meetsProbe(survey, template.distinction)) return null;
   return evaluate(template, map, survey, expressed);
 }
 

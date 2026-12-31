@@ -327,7 +327,16 @@ def context(state, pending):
     }
     if "scene" in item:
         result["scene"] = item["scene"]
-    if line["web"]:
+    web = item.get("web", {})
+    if web.get("version") == 4:
+        rows = web["answers"]
+        result["web"] = {"answers": rows, "focus": web["focus"], "last": rows[-1]}
+        if line["web"]:
+            focus = rows[web["focus"]]
+            result["scene"] = "\n".join(filter(None, (focus["situation"], focus["question"])))
+            if focus["note"].strip():
+                result["quote"] = focus["note"]
+    elif line["web"]:
         rows = line["web"]["answers"]
         result["web"] = {
             "last": rows[-1],

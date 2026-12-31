@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { edition } from '../src/lib/adaptive/engine.js';
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const commit = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -23,7 +24,7 @@ const release = {
   modelVersion: readJson('src/data/survey.json').version,
   modelFile: main.file,
   modelSha256: main.sha256,
-  adaptiveEdition: readJson('src/data/adaptive.json').edition,
+  adaptiveEdition: edition,
   adaptiveFile: adaptive.file,
   adaptiveSha256: adaptive.sha256,
   sourceCommit: commit,

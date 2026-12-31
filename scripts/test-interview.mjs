@@ -30,6 +30,7 @@ function run(args, input, failed = false) {
 
 const start = (...items) => run(['new', '--seed'], { items });
 const single = item => run(['new', '--seed', '--single'], { items: [item] });
+const importTopic = data => run(['new', '--web'], data);
 const stored = task => readFileSync(join(home, task.session + '.json'), 'utf-8');
 const next = task => run(['next', task.session]);
 const report = task => run(['summary', task.session]).topics;
@@ -254,7 +255,6 @@ function webEntries(choices) {
 
 function testWebContinuation() {
   const web = choices => stanceExcerpt(stanceReport(webEntries(choices)).rounds.at(-1));
-  const importTopic = data => run(['new', '--web'], data);
   const yes = Array(8).fill('yes');
   const alternating = Array(4).fill(['yes', 'no']).flat();
   const grantRecord = web([...yes, 'practical', 'no']);
@@ -455,6 +455,105 @@ function testSurveyContinuation() {
   run(['new', '--web'], freeSpeech, true);
 }
 
+function testAdaptiveVersionThreeImport() {
+  const topic = '大型企业所有权';
+  const answers = [
+    {
+      kind: 'opening', topic, situation: '', question: '大型企业应由谁所有？',
+      choice: 'A', label: '由私人所有', note: '',
+    },
+    {
+      kind: 'followup', topic, situation: '某地只有一家供水企业。', question: '谁应当持有这家企业？',
+      choice: 'B', label: '由社会共同所有', note: '供水要单独考虑。',
+    },
+  ];
+  const task = importTopic({ schema: 'stance-interview-topic', version: 3, topic, answers });
+  assert.equal(task.move, 'example');
+  assert.equal(task.source.decision, answers[0].label);
+  assert.deepEqual(task.source.web.original, answers[0]);
+  assert.deepEqual(task.source.web.last, answers[1]);
+  assert.deepEqual(report(task)[0].initial.web.answers, answers);
+}
+
+function testThreeChoiceContinuation() {
+  const topic = '大型企业所有权';
+  const opening = {
+    kind: 'opening', topic, situation: '', question: '大型企业都应由私人所有。',
+    choice: 'no', label: '不支持', note: '关键行业要另外考虑。',
+  };
+  const endorsed = {
+    kind: 'followup', topic, situation: '某地只有一家供水企业。',
+    question: '这家供水企业应由社会共同所有吗？',
+    choice: 'yes', label: '支持', note: ' 供水的替代选择太少。\n民生影响也大。 ',
+  };
+  const unsure = {
+    kind: 'followup', topic, situation: '', question: '供水企业应交给职工共同所有吗？',
+    choice: 'unsure', label: '不确定', note: '',
+  };
+  const record = { schema: 'stance-interview-topic', version: 4, topic, answers: [opening, endorsed, unsure] };
+  const task = importTopic(record);
+  assert.equal(task.move, 'example');
+  assert.equal(task.source.quote, endorsed.note);
+  assert.equal(task.source.scene, [endorsed.situation, endorsed.question].join('\n'));
+  assert.equal(task.source.web.focus, 1);
+  assert.deepEqual(task.source.web.last, unsure);
+  assert.deepEqual(task.source.web.answers, record.answers);
+  assert.deepEqual(next(task), task);
+  run(['pause', task.session]);
+  assert.deepEqual(run(['resume', task.session]), task);
+  const end = send(task, 'decline', '这次先谈到这里。');
+  assert.equal(end.status, 'complete');
+  const [result] = report(end);
+  assert.deepEqual(result.initial.web.answers, record.answers);
+  assert.equal(result.initial.web.focus, 1);
+  assert.equal(result.original_now, endorsed.label);
+  assert.equal(result.dialogue[0].answer.quote, '这次先谈到这里。');
+
+  const accepted = importTopic({ ...record, answers: [opening, { ...endorsed, note: '' }] });
+  assert.equal(accepted.move, 'reason');
+  assert.equal(accepted.source.scene, task.source.scene);
+  const rejected = importTopic({
+    ...record, answers: [opening, { ...endorsed, choice: 'no', label: '不支持', note: '' }],
+  });
+  assert.equal(rejected.move, 'own_reason');
+  assert.equal(rejected.source.decision, undefined);
+  const undecided = importTopic({
+    ...record, answers: [{ ...unsure, kind: 'opening' }],
+  });
+  assert.equal(undecided.move, 'uncertainty');
+  assert.equal(undecided.source.decision, undefined);
+  const answers = [
+    opening,
+    ...Array.from({ length: 63 }, (_, index) => ({ ...unsure, question: `第 ${index + 1} 项具体问题？` })),
+  ];
+  const longest = importTopic({ ...record, answers });
+  assert.deepEqual(longest.source.web.answers, answers);
+  assert.deepEqual(report(longest)[0].initial.web.answers, answers);
+
+  const count = run(['list']).sessions.length;
+  for (const bad of [
+    { ...record, version: '4' },
+    { ...record, schema: 'full-survey' },
+    { ...record, focus: 1 },
+    { ...record, subject: topic },
+    { ...record, answers: [] },
+    { ...record, answers: [...answers, unsure] },
+    { ...record, answers: [endorsed] },
+    { ...record, answers: [opening, opening] },
+    { ...record, answers: [opening, { ...endorsed, topic: '其他议题' }] },
+    { ...record, answers: [opening, { ...endorsed, label: '不支持' }] },
+    { ...record, answers: [opening, { ...endorsed, choice: 'a' }] },
+    { ...record, answers: [opening, { ...endorsed, question: ' ' }] },
+    { ...record, answers: [opening, { ...endorsed, situation: null }] },
+    { ...record, answers: [opening, { ...endorsed, note: null }] },
+    { ...record, answers: [opening, { ...endorsed, note: undefined }] },
+    { ...record, answers: [opening, { ...endorsed, options: {} }] },
+  ]) {
+    run(['new', '--web'], bad, true);
+  }
+  assert.equal(run(['list']).sessions.length, count);
+}
+
 function testBlindCheck() {
   const item = { topic: '封路', quote: '我是行人，我同意先封路。', decision: '同意先封路', role: '行人' };
   let task = single(item);
@@ -511,6 +610,8 @@ try {
   testScopeAndStopping();
   testWebContinuation();
   testSurveyContinuation();
+  testAdaptiveVersionThreeImport();
+  testThreeChoiceContinuation();
   testBlindCheck();
   await testConcurrentSubmissions();
   assert.deepEqual(readdirSync(installed, { recursive: true }).filter(path => path.endsWith('.json')), [join('assets', 'protocol.json')]);

@@ -20,7 +20,7 @@ function SharePreview({ option, site }) {
     });
     return () => { current = false; };
   }, [card, site]);
-  const visible = card.agreement ? kind + '和一条认同' : '“还没有明确的流派”';
+  const visible = kind === '摘要' ? '当前结果和简短说明' : card.agreement ? kind + '和一条认同' : '“还没有明确的流派”';
   const [message, setMessage] = useState('');
   const [manual, setManual] = useState(false);
   const input = useRef(null);

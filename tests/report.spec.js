@@ -16,7 +16,8 @@ test('保存整份答卷，重测后只读查看和删除，保留新测试草�
   expect(await savedCount(page)).toBe(1);
   page.once('dialog', dialog => dialog.accept());
   await click(page, '重新测试');
-  await page.getByLabel('不设常设全国政府', { exact: true }).check();
+  await click(page, '不支持');
+  await page.locator('.question-tools summary').click();
   await page.locator('textarea').fill('新草稿');
   const before = await progress(page);
   await click(page, '本地数据');
@@ -26,6 +27,7 @@ test('保存整份答卷，重测后只读查看和删除，保留新测试草�
   await expect(button(page, '修改回答')).toHaveCount(0);
   await expect(button(page, '重新测试')).toHaveCount(0);
   await expect(button(page, '保存报告')).toHaveCount(0);
+  await page.locator('.answer-records > summary').click();
   await page.getByRole('searchbox').fill(privateNote);
   await expect(page.locator('.branch-record')).toHaveCount(1);
   await click(page, '返回本地数据');
@@ -43,8 +45,11 @@ test('保存整份答卷，重测后只读查看和删除，保留新测试草�
 test('核对后重新评分，旧存档和当前答卷分别保留', async ({ page }) => {
   await openRole(page, '最小政府');
   await click(page, '保存报告');
-  await page.locator('#field-economy').click();
-  await page.locator('input[name="verify-market:policy"]').first().check();
+  await page.locator('.answer-records > summary').click();
+  await page.locator('.branch-record').filter({ hasText: '当地日用品供应稳定' }).getByRole('button', { name: '修改回答' }).click();
+  await click(page, '不确定');
+  page.once('dialog', action => action.accept());
+  await click(page, '保存修改');
   await expect(button(page, '保存报告')).toBeVisible();
   await expect(page.locator('.branch-result')).not.toContainText('自由意志主义');
   await click(page, '保存报告');
@@ -63,6 +68,7 @@ test('分享各领域时只包含标题和认同，预览与下载图片一致',
   await page.setViewportSize({ width: 320, height: 680 });
   const session = await openRole(page, '最小政府', privateNote);
   const cards = shareChoices(session);
+  await page.locator('.answer-records > summary').click();
   await page.getByRole('searchbox').fill(privateNote);
   await click(page, '分享报告');
   const scope = page.getByLabel('分享范围');
@@ -85,14 +91,14 @@ test('分享各领域时只包含标题和认同，预览与下载图片一致',
   await expect(button(page, '分享报告')).toBeFocused();
 });
 
-test('分享链接和无效链接都能进入收件人自己的第八稿答卷', async ({ page }) => {
+test('分享链接和无效链接都能进入收件人自己的答卷', async ({ page }) => {
   const session = await openRole(page, '主张专家考核的工程师', privateNote);
   const card = publicReport(session);
   const hash = encodeReport(card);
   page.once('dialog', dialog => dialog.accept());
   await click(page, '重新测试');
-  await page.getByLabel('不设常设全国政府', { exact: true }).check();
-  await click(page, '提交并继续');
+  await click(page, '不支持');
+  await page.locator('.question-tools summary').click();
   await page.locator('textarea').fill('各自决定');
   const before = await storage(page);
   await page.goto('/#report=1.abc');
@@ -111,7 +117,7 @@ test('分享链接和无效链接都能进入收件人自己的第八稿答卷',
   for (const link of [hash, '#report']) {
     await page.goto('/' + link);
     await click(page, '我也来测');
-    await expect(page.locator('.branch-question h2')).toHaveText('不设常设全国政府时，各地怎样处理公共事务？');
+    await expect(page.locator('#proposition')).toContainText('各地自行处理');
     await expect(page.locator('textarea')).toHaveValue('各自决定');
     expect(await storage(page)).toEqual(before);
   }
