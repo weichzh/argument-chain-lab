@@ -194,7 +194,13 @@ async function verifyAdaptive(page) {
   assert.equal(await sheet.locator('#review-scene').innerText(), '你支持设立常设的全国政府吗？');
   await click(page, '关闭答题卡');
   await click(page, '先看结果');
-  assert.equal(await page.locator('.branch-record').count(), 2);
+  assert.equal(await page.locator('.branch-record, .branch-evidence').count(), 0);
+  await click(page, '查看原答');
+  const records = page.getByRole('dialog', { name: '查看原答' });
+  assert.equal(await records.locator('.branch-record').count(), 2);
+  assert(await records.evaluate(node => node.scrollWidth <= node.clientWidth));
+  await click(page, '关闭查看原答');
+  await records.waitFor({ state: 'detached' });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await click(page, '回到首页');
 }
