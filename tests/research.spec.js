@@ -26,6 +26,7 @@ test('明确授权后提交，重试去重，撤回后阻止重放', async ({ pa
   expect(await post(body)).toBe(204);
   expect(await post({ ...body, data: { ...body.data, draft: '草稿' } })).toBe(422);
   expect((await request.post(url, { data: body })).status()).toBe(403);
+  await click('关闭自愿贡献研究答卷');
   await click('本地数据');
   await page.getByText('撤回研究答卷').click();
   await page.getByLabel('撤回凭证', { exact: true }).fill(receipt);

@@ -9,6 +9,7 @@ import './styles-report.css';
 import './styles-topics.css';
 import './styles-reading.css';
 import './styles-method.css';
+import './styles-result.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

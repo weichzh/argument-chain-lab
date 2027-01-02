@@ -1,5 +1,7 @@
 import { surveyVersion } from '../lib/surveyBank.js';
 import React, { useState } from 'react';
+import { BookOpen } from 'lucide-react';
+import { ReportSheet } from './ReportDetails.jsx';
 import { version } from '../../package.json';
 import { edition, replies } from '../lib/adaptive/engine.js';
 import { download } from '../lib/reportDownload.js';
@@ -49,6 +51,7 @@ export function Withdrawal() {
 }
 
 export function Research({ rows }) {
+  const [open, setOpen] = useState(false);
   const [notes, setNotes] = useState(false);
   const [rating, setRating] = useState('');
   const [receipt] = useState(newReceipt);
@@ -68,30 +71,34 @@ export function Research({ rows }) {
       setState('error');
     }
   }
-  return <details className="research">
-    <summary>自愿贡献研究答卷</summary>
-    <p>项目维护者将使用你的政治立场回答改进题目和报告。答卷存入 Cloudflare D1 私有数据库，满 90 天后每日清理。服务使用 IP 地址限制请求频率。回答组合可能识别个人，请勿填写身份信息。</p>
-    <fieldset disabled={state !== 'ready'}>
-      <label>报告是否符合你的观点？
-        <select value={rating} onChange={e => { setRating(e.target.value); setConsent(false); }}>
-          <option value="">暂不评价</option>
-          {['准确', '遗漏条件', '不符', '无法判断'].map(value => <option key={value}>{value}</option>)}
-        </select>
-      </label>
-      {rows.some(row => row.note) && <label><input type="checkbox" checked={notes}
-        onChange={e => { setNotes(e.target.checked); setConsent(false); }} />一并提交全部补充说明</label>}
-      <p>提交预览 · 应用 {version} · 模型 {surveyVersion} · 题库 {edition} · 授权版本 1</p>
-      <ol>{rows.map(row => <li key={row.key}>{row.scene} {row.statement} <strong>{replies[row.reply]}</strong>
-        {notes && row.note && <p>{row.note}</p>}</li>)}</ol>
-      <details><summary>查看完整数据</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
-    </fieldset>
-    <p>请保存撤回凭证。提交时会同时发送凭证，数据库仅保存其摘要。可在“本地数据”中凭此撤回。</p>
-    <code>{receipt}</code>
-    <button type="button" className="survey-link" onClick={() => download('撤回凭证.txt', receipt)}>下载撤回凭证</button>
-    <label><input type="checkbox" checked={consent} disabled={state !== 'ready'}
-      onChange={e => setConsent(e.target.checked)} />我同意提交以上内容用于项目研究</label>
-    {state !== 'sent' && <button type="button" className="survey-main" disabled={!consent || state === 'sending'}
-      onClick={submit}>{state === 'error' ? '重试提交' : '提交研究答卷'}</button>}
-    <p role="status">{({ sending: '正在提交…', sent: '研究答卷已提交。', error: '未能确认提交，请保留凭证。可重试或凭此撤回。' })[state]}</p>
-  </details>;
+  return <>
+    <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}><BookOpen size={17} />自愿贡献研究答卷</button>
+    {open && <ReportSheet wide title="自愿贡献研究答卷" onDismiss={() => setOpen(false)}>
+      <div className="research">
+        <p>项目维护者将使用你的政治立场回答改进题目和报告。答卷存入 Cloudflare D1 私有数据库，满 90 天后每日清理。服务使用 IP 地址限制请求频率。回答组合可能识别个人，请勿填写身份信息。</p>
+        <fieldset disabled={state !== 'ready'}>
+          <label>报告是否符合你的观点？
+            <select value={rating} onChange={e => { setRating(e.target.value); setConsent(false); }}>
+              <option value="">暂不评价</option>
+              {['准确', '遗漏条件', '不符', '无法判断'].map(value => <option key={value}>{value}</option>)}
+            </select>
+          </label>
+          {rows.some(row => row.note) && <label><input type="checkbox" checked={notes}
+            onChange={e => { setNotes(e.target.checked); setConsent(false); }} />一并提交全部补充说明</label>}
+          <p>提交预览 · 应用 {version} · 模型 {surveyVersion} · 题库 {edition} · 授权版本 1</p>
+          <ol>{rows.map(row => <li key={row.key}>{row.scene} {row.statement} <strong>{replies[row.reply]}</strong>
+            {notes && row.note && <p>{row.note}</p>}</li>)}</ol>
+          <details><summary>查看完整数据</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
+        </fieldset>
+        <p>请保存撤回凭证。提交时会同时发送凭证，数据库仅保存其摘要。可在“本地数据”中凭此撤回。</p>
+        <code>{receipt}</code>
+        <button type="button" className="survey-link" onClick={() => download('撤回凭证.txt', receipt)}>下载撤回凭证</button>
+        <label><input type="checkbox" checked={consent} disabled={state !== 'ready'}
+          onChange={e => setConsent(e.target.checked)} />我同意提交以上内容用于项目研究</label>
+        {state !== 'sent' && <button type="button" className="survey-main" disabled={!consent || state === 'sending'}
+          onClick={submit}>{state === 'error' ? '重试提交' : '提交研究答卷'}</button>}
+        <p role="status">{({ sending: '正在提交…', sent: '研究答卷已提交。', error: '未能确认提交，请保留凭证。可重试或凭此撤回。' })[state]}</p>
+      </div>
+    </ReportSheet>}
+  </>;
 }

@@ -12,6 +12,7 @@
   margin: 0 auto clamp(24px, 4svh, 48px);
 }
 .school-heading { container-type: inline-size; }
+.final-report:not(.adaptive-report) .school-heading { container-name: legacy-heading; }
 .position-title { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; }
 .position-title h1 {
   font: 900 clamp(32px, 9cqi, 44px)/1.4 "Survey Title", var(--serif);
@@ -46,11 +47,11 @@
 .field-positions .direction-mark { width: 10px; height: 10px; }
 .initial-report .field-signals span + span::before { display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: #9299a1; vertical-align: .3em; margin-right: 8px; content: ""; }
 .field-positions > button > svg { grid-column: -2; color: var(--muted); }
-@container (max-width: 496px) {
+@container legacy-heading (max-width: 496px) {
   .field-positions > button:has(.field-signals > :nth-child(3)) { column-gap: 8px; }
   .field-positions .field-signals:has(> :nth-child(3)) { font-size: 14px; column-gap: 6px; }
 }
-@container (max-width: 469px) {
+@container legacy-heading (max-width: 469px) {
   .field-positions > button { grid-template-columns: auto 1fr 16px; column-gap: 8px; }
   .field-positions > button:has(.field-school, .field-signals > :nth-child(3)) { padding-block: 7px; }
   .field-positions .field-school { grid-area: 1 / 2; justify-self: end; font-size: 18px; }

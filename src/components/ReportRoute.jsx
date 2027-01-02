@@ -5,17 +5,18 @@ import { SurveyHeader } from './Landing.jsx';
 import { dialogueContours, dialoguePaths } from '../lib/dialogueMark.js';
 import ReportActions from './ReportActions.jsx';
 import SurveyReport from './SurveyReport.jsx';
-import SurveyAnswers from './SurveyAnswers.jsx';
+import SurveyAnswers, { ResultHeading } from './SurveyAnswers.jsx';
 import LegacySurveyAnswers from './LegacySurveyAnswers.jsx';
 
 export function SavedReport({ saved, onBack }) {
   useEffect(() => {
     globalThis.scrollTo({ top: 0, behavior: 'instant' });
-    document.querySelector('main h1')?.focus({ preventScroll: true });
+    document.querySelector('.result-heading h1, main h1')?.focus({ preventScroll: true });
   }, []);
   return <div className="app-root survey-app">
     <header className="survey-header">
       <button type="button" onClick={onBack}><ArrowLeft size={16} />返回本地数据</button>
+      {!saved.original && saved.survey.edition && <ResultHeading session={saved.survey} />}
       <span>保存于 {new Date(saved.savedAt).toLocaleDateString('zh-CN')}</span>
     </header>
     <main className="survey-body survey-wide">

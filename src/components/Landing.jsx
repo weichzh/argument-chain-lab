@@ -10,9 +10,10 @@ export function DialogueMark() {
   </svg>;
 }
 
-export function SurveyHeader({ home, local, children }) {
+export function SurveyHeader({ home, local, heading, children }) {
   return <header className="survey-header">
     <button type="button" className="survey-home" onClick={home} aria-label="回到首页" title="回到首页"><DialogueMark /></button>
+    {heading}
     <nav aria-label="测试操作">{children}
       {local && <button type="button" title="本地数据" aria-label="本地数据" className="survey-data" onClick={local}><FolderOpen size={18} aria-hidden="true"/></button>}
     </nav>

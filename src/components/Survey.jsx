@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Grid3X3 } from 'lucide-react';
 import AnswerSheet from './AnswerSheet.jsx';
 import Question from './SurveyQuestion.jsx';
-import SurveyAnswers from './SurveyAnswers.jsx';
+import SurveyAnswers, { ResultHeading } from './SurveyAnswers.jsx';
 import { SurveyHeader } from './Landing.jsx';
 import { schedule } from '../lib/adaptive/engine.js';
 import { change, emptySession, extensionSize, resume, reviewAnswer, submit, undo } from '../lib/adaptive/session.js';
@@ -80,19 +80,19 @@ export default function Survey({ session, update, home, local, blocked }) {
     main.current.focus({ preventScroll: true });
   }, [currentKey, edit?.row]);
   return <>
-    <SurveyHeader home={home} local={local}>
+    <SurveyHeader home={home} local={local} heading={list && <ResultHeading session={session} edit={editRow} />}>
       {!edit && plan.rows.length > 0 && <button type="button" className="open-answers" aria-haspopup="dialog" onClick={() => setSheet(true)}>
         <Grid3X3 size={15} aria-hidden="true" />答题卡
       </button>}
       {edit ? <button type="button" onClick={() => setEdit(null)}>取消修改</button>
-        : session.report ? <button type="button" onClick={restart}>重新测试</button>
+        : list ? <button type="button" onClick={restart}>重新测试</button>
         : session.extended ? <button type="button" onClick={() => update({ ...session, report: true })}>查看答卷</button>
-        : plan.rows.length > 0 && <button type="button" onClick={() => setPreview(!preview)}>{preview ? '继续答题' : '先看结果'}</button>}
+        : plan.rows.length > 0 && <button type="button" onClick={() => setPreview(true)}>先看结果</button>}
     </SurveyHeader>
     {sheet && <AnswerSheet rows={plan.rows} submit={save} onClose={() => setSheet(false)} />}
     <main className={list ? 'survey-body survey-wide' : 'survey-body branch one-question'} tabIndex={-1} ref={main}>
       {list ? <SurveyAnswers session={session} edit={editRow} save={save} respond={respond}
-        local={local} restart={restart} more={() => update(resume(session))} /> : <>
+        local={local} more={session.report ? () => update(resume(session)) : () => setPreview(false)} /> : <>
         {!edit && <progress className="round-progress" aria-label="本轮预计进度" title="本轮预计进度会随回答调整"
           value={completed} max={total} />}
         <Question key={question.key} question={question} number={edit ? plan.rows.indexOf(edit.row) + 1 : plan.rows.length + 1}
