@@ -49,7 +49,7 @@ export default function ReportComposition({ title, cards, position, survey, onLo
         </div>}
         {empty ? <p>{idea}</p> : <FieldPositions groups={groups} fields={fields} current={current} reader={reader} highlight={highlight} />}
       </div>
-      {empty ? continuation : <ReportActions cards={cards} field={field}
+      {empty ? continuation : cards && <ReportActions cards={cards} field={field}
           survey={survey} onLocal={onLocal} continuation={continuation} />}
     </div>
     {!empty && <>

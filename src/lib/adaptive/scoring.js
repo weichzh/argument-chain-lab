@@ -1,11 +1,13 @@
 import { schools } from '../../data/surveySchools.js';
 import { fieldReferences } from '../../data/fieldReferences.js';
 import { domainOf } from '../../data/reportDomains.js';
-import { reportGroups } from '../surveyReport.js';
+import { reportGroup, reportGroups } from '../surveyReport.js';
 import { evaluateSchools } from '../surveyMatch.js';
+import { preliminaryFit } from '../referenceCandidates.js';
 import { maximalCores } from '../referencePolicy.js';
 import { schedule } from './engine.js';
 import { direction } from './topics.js';
+import { measure } from './positions.js';
 import { authorityLabels, arrangements } from './government.js';
 
 const ids = groups => groups.map(group => group.topic.id);
@@ -15,6 +17,31 @@ function reference({ school, core, supports, reservations }) {
     name: school.name, idea: school.idea, kind: school.kind,
     core: ids(core), supports: ids(supports), reservations: ids(reservations),
   };
+}
+
+function preliminaryReferences(plan, reported, options) {
+  const checks = plan.queue.filter(row => row.kind === 'check');
+  const further = plan.queue.filter(row => row.kind === 'special');
+  if (!checks.length && !further.length) return [];
+  const groups = new Map(reported.map(group => [group.topic.id, group]));
+  const { survey } = plan;
+  for (const { id } of checks) {
+    const item = measure(id, plan);
+    const choice = direction(plan.positions[id]);
+    const initial = {
+      ...survey, adaptiveItems: new Map(survey.adaptiveItems).set(id, item),
+      answers: { ...survey.answers, [item.id]: { choice, note: '' } },
+    };
+    groups.set(id, reportGroup(initial, groups.get(id).topic, false));
+  }
+  const confirmed = new Set(options.map(row => row.school.name));
+  const pending = new Set(checks.map(row => row.id));
+  const probes = new Set(further.map(row => row.group === 'workerControl' ? 'ownership' : row.group));
+  const candidates = [...schools, ...fieldReferences]
+    .map(school => preliminaryFit(school, groups, survey))
+    .filter(option => option && (option.core.some(group => pending.has(group.topic.id))
+      || probes.has(option.school.distinction?.[0])));
+  return maximalCores(candidates).filter(row => !confirmed.has(row.school.name)).map(reference);
 }
 
 function labelFor(plan, id) {
@@ -35,7 +62,7 @@ function sourcesFor(plan, reported) {
     const side = direction(plan.positions[id]);
     const conditional = group.status === 'conditional';
     const confirmed = Boolean(group.clarified?.confirmed);
-    const status = conditional ? '分情形' : confirmed ? '已核对' : labelFor(plan, id);
+    const status = conditional ? '分情形' : confirmed ? '已核对' : side && !plan.checks[id] ? '待核对' : labelFor(plan, id);
     return { id, title, domain: domainOf.get(id), side, confirmed, conditional, status,
       answer: group.main ? group.main.item.directions[group.main.choice] : labelFor(plan, id) };
   });
@@ -61,6 +88,7 @@ export function evaluateAdaptive(answers) {
   const { result, options } = evaluateSchools(survey, reported, schools, fieldReferences);
   const sources = sourcesFor(plan, reported);
   const verified = maximalCores(options).map(reference);
+  const references = preliminaryReferences(plan, reported, options);
   const clear = sources.filter(s => s.confirmed && !s.conditional);
   const overall = clear.length * 2 >= reported.length ? result.overall : null;
   const fields = result.fields.map(({ id, title, match }) => ({
@@ -69,11 +97,19 @@ export function evaluateAdaptive(answers) {
   const authority = authorityLabels[positions.power]?.[institutions.authority];
   const score = {
     answered: sources.length, comparable: sources.filter(s => s.side).length,
-    sources, fields, verified, overall: overall?.name || null, match: result.match?.name || null,
+    sources, fields, verified, references, overall: overall?.name || null, match: result.match?.name || null,
     authority, arrangement: arrangements[positions.power]?.[institutions.authority],
     special: plan.special,
   };
-  const position = { ...result, groups: chartGroups(reported, sources), overall };
+  const groups = chartGroups(reported, sources);
+  const displayFields = result.fields.map((field, i) => {
+    if (field.covered || !fields[i].topics.length || field.match) return field;
+    const topics = sources.filter(item => item.domain === field.id);
+    const tendency = topics.every(item => item.answer === '都不支持') ? '所列方案都不支持'
+      : topics.some(item => item.status === '待核对') ? '待核对' : '未确定';
+    return { ...field, covered: topics.length, tendency, summary: tendency };
+  });
+  const position = { ...result, fields: displayFields, groups, overall };
   const evaluation = { score, position };
   cache.set(answers, evaluation);
   return evaluation;

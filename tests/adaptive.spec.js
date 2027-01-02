@@ -74,8 +74,11 @@ for (const name of ['最小政府', '主张专家考核的工程师', '支持传
     const role = roles.find(item => item.name === name);
     const session = await completeRound(page, role, emptySession());
     await expect(page.locator('.branch-result h2')).toHaveText(role.match);
-    await expect(page.locator('.answer-records')).not.toHaveAttribute('open', '');
-    await expect(page.locator('.report-wheel')).toHaveCount(0);
+    await expect(page.locator('.answer-records')).toHaveAttribute('open', '');
+    await expect(page.getByLabel('搜索原答')).toBeVisible();
+    await expect(page.getByLabel('筛选领域')).toBeVisible();
+    await expect(page.locator('.report-wheel')).toBeVisible();
+    await expect(page.locator('.field-positions button')).toHaveCount(6);
     await page.reload();
     await expect(page.locator('.branch-result h2')).toHaveText(role.match);
     await click(page, '继续细分');
@@ -119,8 +122,8 @@ test('自愿结社追问随改答更新匹配，刷新后仅保留有效回答',
   await click(page, '支持');
   await page.reload();
   await expect(page.locator('.branch-result h2')).toHaveText('无政府资本主义');
-  await page.locator('.answer-records > summary').click();
-  await page.locator('.branch-record').filter({ hasText: '取代政府' }).getByRole('button').click();
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  await page.locator('.branch-record').filter({ hasText: '取代政府' }).getByRole('button', { name: '修改回答' }).click();
   await click(page, '不确定');
   page.once('dialog', dialog => dialog.accept());
   await click(page, '保存修改');
@@ -138,7 +141,7 @@ test('混合立场保留不同领域的依据，市场与公交分别判断', as
   await references.locator('summary').click();
   for (const name of ['社会保守主义', '自由民主主义', '普惠型福利']) await expect(references).toContainText(name);
   await expect(references).toContainText('存在分歧');
-  await page.locator('.answer-records > summary').click();
+  await expect(page.getByRole('searchbox')).toBeVisible();
   await page.getByRole('searchbox').fill('日用品');
   await expect(page.locator('.branch-record strong')).toHaveText('支持');
   await page.getByRole('searchbox').fill('城市公交主要由公共机构经营');
@@ -149,8 +152,8 @@ test('混合立场保留不同领域的依据，市场与公交分别判断', as
 test('修改一般市场主张撤回相关确认和税收追问', async ({ page }) => {
   await openRole(page, '最小政府');
   await expect(page.locator('.branch-result h2')).toHaveText('自由意志主义');
-  await page.locator('.answer-records > summary').click();
-  await page.locator('.branch-record').filter({ hasText: '一般商品和服务主要由公共机构' }).getByRole('button').click();
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  await page.locator('.branch-record').filter({ hasText: '一般商品和服务主要由公共机构' }).getByRole('button', { name: '修改回答' }).click();
   await click(page, '支持');
   page.once('dialog', dialog => dialog.accept());
   await click(page, '保存修改');

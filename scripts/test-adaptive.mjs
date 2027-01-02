@@ -3,7 +3,7 @@ import { byTopic } from '../src/lib/surveyBank.js';
 import { details } from '../src/lib/adaptive/details.js';
 import { edition, replies, schedule } from '../src/lib/adaptive/engine.js';
 import { evaluateAdaptive } from '../src/lib/adaptive/scoring.js';
-import { change, emptySession, restoreSession, resume, submit, undo } from '../src/lib/adaptive/session.js';
+import { change, emptySession, restoreSession, resume, reviewAnswer, submit, undo } from '../src/lib/adaptive/session.js';
 import { shareChoices } from '../src/lib/reportSnapshot.js';
 import { answer, contexts, pendingQuestion } from './review/contexts.js';
 
@@ -14,6 +14,7 @@ const reached = new Set();
 const variations = new Set();
 const prompts = new Map();
 let transitions = 0;
+let reviewed = 0;
 
 function walk(answers, id) {
   const plan = schedule(answers);
@@ -43,6 +44,14 @@ function walk(answers, id) {
       assert.equal(updated.checks[id], reply);
       const evidence = evaluateAdaptive(next).score.sources.find(row => row.id === id);
       assert.equal(evidence.confirmed, reply === 'yes', key);
+    }
+    if (kind === 'check' || kind === 'detail' && plan.rows.some(row => row.id === id)) {
+      const prior = { ...emptySession(), answers };
+      const checked = reviewAnswer(prior, key, reply);
+      assert.deepEqual(checked.answers, answer(answers, prompt, reply, ''), key);
+      assert.deepEqual(restoreSession(checked), checked, key);
+      assert.deepEqual(reviewAnswer(checked, key, null).answers, answers, key);
+      reviewed++;
     }
     walk(next, id);
   }
@@ -84,8 +93,23 @@ for (const invalid of [
   { answers: { ...none.answers, 'power/check/b': { reply: 'yes', note: '' } } }, { report: 'yes' },
 ]) assert.equal(restoreSession({ ...none, ...invalid }), null);
 console.log(reached.size + ' 个议题，共 ' + prompts.size + ' 道问题和 ' + transitions + ' 次选择，含 ' + variations.size + ' 个补充问题。');
+console.log('答题卡验证 ' + reviewed + ' 次情境核对与补充回答。');
 
 const tape = digits => vote(...[...digits].map(digit => ['', 'yes', 'no', 'unsure'][digit]));
+assert.throws(() => reviewAnswer(tape('1'), 'power/central', 'no'));
+assert.throws(() => reviewAnswer(tape('1'), 'power/check/a', 'yes'));
+assert.throws(() => reviewAnswer(tape('11'), 'power/check/a', null));
+assert.throws(() => reviewAnswer(tape('11'), 'power/check/a', 'unknown'));
+assert.throws(() => reviewAnswer(tape('11'), 'power/position/a', null));
+const early = tape('11111');
+const initial = evaluateAdaptive(early.answers).score;
+assert.ok(initial.references.some(row => row.name === '自由主义'));
+assert.equal(initial.match, null);
+assert.deepEqual(initial.verified, []);
+const confirmed = reviewAnswer(early, 'speech/check/a', 'yes');
+assert.deepEqual(confirmed, tape('111111'));
+assert.equal(evaluateAdaptive(confirmed.answers).score.match, '自由主义');
+assert.deepEqual(reviewAnswer(confirmed, 'speech/check/a', null), early);
 const at = digits => shareChoices(tape(digits));
 const representative = at('1112213333');
 assert.match(representative.main.headline, /民选代表授权/);
