@@ -7,3 +7,6 @@ test-results/
 .env.*
 !.env.example
 *.log
+
+.wrangler/
+research/production.json

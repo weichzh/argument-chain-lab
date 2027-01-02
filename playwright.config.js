@@ -26,6 +26,10 @@ export default defineConfig({
     { name: 'archive', testMatch: archiveTests, use: { baseURL: archive } },
   ],
   webServer: [
+    ...(process.env.VITE_RESEARCH_ORIGIN === 'http://127.0.0.1:8793' ? [{
+      port: 8793,
+      command: 'npx wrangler dev --local -c research/wrangler.json --port 8793',
+    }] : []),
     server(site, production ? 'npm run preview --' : 'npm run dev --'),
     server(archive, production ? 'npx vite build ' + config + ' && npx vite preview ' + config : 'npx vite ' + config),
   ],

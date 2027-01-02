@@ -1,3 +1,4 @@
+import { Withdrawal } from './Research.jsx';
 import React, { useState } from 'react';
 import { Download, Trash2, X } from 'lucide-react';
 import useDialogFocus from '../hooks/useDialogFocus.js';
@@ -98,6 +99,7 @@ export default function LocalDataPanel({ state, hasProgress, onReport, onClear, 
         <button type="button" onClick={() => downloadProgress(progress)} disabled={!hasProgress}><Download size={16} />下载本地进度</button>
       </section>
       <ArchiveDownload archive={archive} />
+      <Withdrawal />
       <div className="local-data-actions">
         {clearArmed && <p role="alert">将清除本测试在当前浏览器中的全部记录，包括已保存的报告和临时草稿。</p>}
         {error && <p role="alert">{error}</p>}

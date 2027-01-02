@@ -1,7 +1,7 @@
 {
   "name": "argument-chain-lab",
   "private": true,
-  "version": "2.6.2",
+  "version": "2.6.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,8 @@
     "normalize:community": "node scripts/normalize-community-bank.mjs",
     "validate:benchmark": "node scripts/validate-ideology-benchmark.mjs",
     "simulate:benchmark": "node scripts/simulate-ideology-benchmark.mjs",
-    "build:offline": "node scripts/validate-survey.mjs && node scripts/build-standalone.mjs"
+    "build:offline": "node scripts/validate-survey.mjs && node scripts/build-standalone.mjs",
+    "test:research": "wrangler d1 migrations apply argument-chain-research --local -c research/wrangler.json && VITE_RESEARCH_ORIGIN=http://127.0.0.1:8793 playwright test tests/research.spec.js"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "0.80.6",

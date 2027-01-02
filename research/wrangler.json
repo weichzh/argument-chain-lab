@@ -1,0 +1,13 @@
+{
+  "name": "argument-chain-research",
+  "main": "index.js",
+  "compatibility_date": "2026-07-13",
+  "workers_dev": true,
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "87231", "simple": { "limit": 30, "period": 60 } }],
+  "vars": { "ALLOWED_ORIGIN": "http://127.0.0.1:4173" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "argument-chain-research", "database_id": "local-only" }
+  ],
+  "triggers": { "crons": ["15 3 * * *"] },
+  "observability": { "enabled": false }
+}

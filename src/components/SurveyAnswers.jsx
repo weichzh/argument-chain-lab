@@ -1,3 +1,4 @@
+import { Research } from './Research.jsx';
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowRight, Download } from 'lucide-react';
 import { domainOf } from '../data/reportDomains.js';
@@ -95,6 +96,7 @@ export default function SurveyAnswers({ session, edit, local, restart, more, res
     <div className="branch answer-list">
       <Evidence score={score} plan={plan} locate={locate} respond={respond} />
       <button className="survey-link" type="button" onClick={save}><Download size={16} />下载答卷</button>
+      {session.report && edit && <Research key={JSON.stringify(session.answers)} rows={rows} />}
       <details className="answer-records" ref={records} open>
         <summary>查看原答（{rows.length}）</summary>
         <div className="record-search">
