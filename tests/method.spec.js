@@ -125,8 +125,10 @@ test('方法论保留演讲禁令对照，可从正文回到当前测试核对�
   await click(page, '支持');
   await click(page, '先看结果');
   const result = page.locator('#match-details');
-  await result.getByText('政治制度 · 1 项').click();
+  await page.getByRole('button', { name: '判断依据', exact: true }).click();
   await expect(result).toContainText('1 个通过情境核对');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   const search = page.getByRole('searchbox', { name: '搜索原答' });
   await search.fill('无匹配的检索词');
   await expect(page.locator('.branch-record')).toHaveCount(0);
@@ -139,6 +141,7 @@ test('方法论保留演讲禁令对照，可从正文回到当前测试核对�
     expect.objectContaining({ kind: 'followup', label: '支持' }),
     expect.objectContaining({ kind: 'followup', question: expect.stringContaining('按期举行选举') }),
   ]);
+  await page.keyboard.press('Escape');
   const data = await download(page, '下载答卷');
   expect(data.answers[0].question).toBe(firstQuestion);
 });

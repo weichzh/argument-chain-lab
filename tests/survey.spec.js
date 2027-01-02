@@ -16,12 +16,15 @@ for (const [reply, answer] of Object.entries(replies)) {
     await expect(page.locator('.vote-options button')).toHaveCount(3);
     await expect(page.locator('input[type=checkbox], input[type=radio], [aria-pressed=true]')).toHaveCount(0);
     for (const label of Object.values(replies)) await expect(button(page, label)).toBeVisible();
+    const bar = page.getByRole('progressbar', { name: '本轮预计进度' });
+    await expect(bar).toHaveJSProperty('value', 0);
     const next = submit(emptySession(), reply);
     const expected = schedule(next.answers).current.statement;
     await click(page, answer);
     await expect(page.locator('#proposition')).toHaveText(expected);
     await page.reload();
     await expect(page.locator('#proposition')).toHaveText(expected);
+    await expect(bar).toHaveJSProperty('value', 1);
     expect((await progress(page)).adaptive).toEqual(next);
     await click(page, '答题卡');
     const sheet = page.getByRole('dialog', { name: '答题卡' });
@@ -30,7 +33,11 @@ for (const [reply, answer] of Object.entries(replies)) {
     await click(page, '关闭答题卡');
     await expect(page.locator('#proposition')).toHaveText(expected);
     await click(page, '先看结果');
+    await expect(page.locator('.branch-record strong')).toBeHidden();
+    await expect(page.locator('#match-details')).toBeHidden();
+    await page.getByRole('button', { name: '查看原答', exact: true }).click();
     await expect(page.locator('.branch-record strong')).toHaveText(answer);
+    await page.keyboard.press('Escape');
     await click(page, '继续答题');
     await expect(page.locator('#proposition')).toHaveText(expected);
   });

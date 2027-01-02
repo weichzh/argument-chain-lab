@@ -14,15 +14,24 @@ for (const [i, role] of roles.entries()) {
     const note = '仅用于本人核对' + role.name;
     const session = await openRole(page, role.name, note);
     const { rows, skipped } = schedule(session.answers);
+    await page.getByRole('button', { name: '查看原答', exact: true }).click();
     await expect(page.getByRole('searchbox')).toBeVisible();
+    const bounds = await page.getByRole('dialog').evaluate(node => ({
+      x: node.offsetLeft, y: node.offsetTop, width: node.offsetWidth, height: node.offsetHeight,
+    }));
+    if (width < 660) expect(Math.round(bounds.y + bounds.height)).toBe(740);
+    else expect(Math.round(bounds.x + bounds.width / 2)).toBe(width / 2);
     const records = page.locator('.branch-record');
     await expect(records.locator('h3')).toHaveText(rows.map(row => row.statement));
     await expect(page.locator('.field-positions button')).toHaveCount(6);
     await expect(page.locator('.branch-result h2')).toHaveText(role.overall || role.match);
     await expect(page.locator('#overall')).toHaveCount(Number(Boolean(role.overall)));
     if (role.overall) {
+      await page.keyboard.press('Escape');
       await page.locator('#overall').click();
-      await expect(page.locator('#match-details')).toBeFocused();
+      await expect(page.getByRole('dialog', { name: '判断依据' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: '查看原答', exact: true }).click();
       await expect(page.locator('#overall')).toHaveText('跨领域参照');
     }
     const fields = page.getByLabel('筛选领域');
@@ -40,6 +49,7 @@ for (const [i, role] of roles.entries()) {
     expect(topic.version).toBe(4);
     expect(topic.answers.every(answer => answer.topic === byTopic.get(rows[0].id).title)).toBe(true);
     expect(topic.answers[0]).toMatchObject({ note, question: rows[0].statement, choice: rows[0].reply });
+    await page.keyboard.press('Escape');
     const data = JSON.parse(await download(page, button(page, '下载答卷')));
     expect(data.answers.map(item => item.question)).toEqual(rows.map(item => item.statement));
     expect(data.score.overall).toBe(role.overall);
@@ -48,32 +58,37 @@ for (const [i, role] of roles.entries()) {
     await click(page, '回到首页');
     await click(page, '查看答卷');
     expect((await progress(page)).adaptive).toEqual(session);
+    await page.getByRole('button', { name: '查看原答', exact: true }).click();
     await expect(records).toHaveCount(rows.length);
   });
 }
 
 test('从报告按领域核对和从议题图定位原答都会找到当前内容', async ({ page }) => {
   await openRole(page, '最小政府');
-  const belowHeader = locator => locator.evaluate(target =>
-    target.getBoundingClientRect().top >= document.querySelector('.survey-header').getBoundingClientRect().bottom);
-  await page.locator('#field-economy').click();
-  await expect(page.locator('#evidence-economy')).toHaveAttribute('open', '');
-  await expect(page.locator('#evidence-economy summary')).toBeFocused();
-  expect(await belowHeader(page.locator('#evidence-economy summary'))).toBe(true);
+  const field = page.locator('#field-economy');
+  await field.focus();
   const scroll = await page.evaluate(() => scrollY);
-  await click(page, '答题卡');
-  await click(page, '关闭答题卡');
+  await field.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('#evidence-economy')).toBeVisible();
+  await expect(dialog.locator('#evidence-government')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(field).toBeFocused();
   expect(await page.evaluate(() => scrollY)).toBe(scroll);
-  await expect(page.getByRole('searchbox')).toBeVisible();
-  await page.getByRole('searchbox').fill('不存在的关键词');
-  await page.getByLabel('筛选领域').selectOption('international');
   await page.locator('.wheel-label').first().press('Enter');
-  await page.locator('[data-subject="power"]').click();
-  await page.locator('#wheel-evidence').click();
-  await expect(page.locator('#record-0')).toBeFocused();
-  expect(await belowHeader(page.locator('#record-0'))).toBe(true);
-  await expect(page.getByRole('searchbox')).toHaveValue('');
-  await expect(page.getByLabel('筛选领域')).toHaveValue('');
+  const subject = page.locator('[data-subject="power"]');
+  await subject.click();
+  await expect(dialog.locator('#record-0')).toBeVisible();
+  const { rows } = schedule((await progress(page)).adaptive.answers);
+  await expect(dialog.locator('.branch-record')).toHaveCount(rows.filter(row => row.id === 'power').length);
+  await dialog.getByRole('button', { name: '修改回答' }).first().click();
+  await expect(dialog.locator('#proposition')).toHaveText(rows[0].statement);
+  await page.keyboard.press('Escape');
+  await expect(dialog.locator('#record-0')).toBeVisible();
+  await dialog.getByRole('button', { name: /^关闭/ }).click();
+  await expect(subject).toBeFocused();
+  await expect(subject).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.branch-record, .branch-evidence')).toHaveCount(0);
 });
 
 async function openPreview(page, choices) {
@@ -84,8 +99,8 @@ async function openPreview(page, choices) {
   await expect(page.locator('h1')).toHaveText('当前结果');
   await expect(page.locator('.field-positions button')).toHaveCount(6);
   await expect(page.locator('.report-wheel')).toBeVisible();
-  await expect(page.getByRole('searchbox')).toBeVisible();
-  await expect(page.getByLabel('筛选领域')).toBeVisible();
+  await expect(page.getByRole('searchbox')).toBeHidden();
+  await expect(page.getByLabel('筛选领域')).toBeHidden();
 }
 
 const check = (page, key) => page.locator('[data-question="' + key + '"]');
@@ -96,8 +111,10 @@ test('结果页直接核对与撤销，初步匹配和正式结果分开，草�
   await openPreview(page, Array(5).fill('yes'));
   const pending = page.locator('.preliminary-references');
   const verified = page.locator('.branch-references');
+  await click(page, '判断依据');
   await expect(pending.locator('summary')).toContainText('自由主义');
   await expect(verified).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await click(page, '继续答题');
   const question = await page.locator('#proposition').innerText();
   await page.locator('.question-tools summary').click();
@@ -109,6 +126,8 @@ test('结果页直接核对与撤销，初步匹配和正式结果分开，草�
   await expect(item).toContainText(question);
   await expect(item.getByRole('radio')).toHaveCount(3);
   await choose(item, '支持');
+  await page.keyboard.press('Escape');
+  await click(page, '判断依据');
   await expect(pending).toHaveCount(0);
   await expect(verified.locator('summary')).toContainText('自由主义');
   await expect(page.locator('#match-details')).toContainText('2 个通过情境核对');
@@ -121,12 +140,21 @@ test('结果页直接核对与撤销，初步匹配和正式结果分开，草�
   await expect(item.getByRole('radio', { name: '支持', exact: true })).toBeChecked();
   await choose(item, '不支持');
   await expect(page.locator('#evidence-rights')).toContainText('分情形');
+  await page.keyboard.press('Escape');
+  await click(page, '判断依据');
   await expect(verified).toHaveCount(0);
   await expect(pending).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.locator('#field-rights').click();
   await item.getByRole('button', { name: '撤销核对' }).click();
+  await page.keyboard.press('Escape');
+  await click(page, '判断依据');
   await expect(pending).toContainText('自由主义');
+  await page.keyboard.press('Escape');
+  await page.locator('#field-rights').click();
   await expect(item.locator('input:checked')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.keyboard.press('Escape');
   await click(page, '继续答题');
   await expect(page.locator('#proposition')).toHaveText(question);
   await expect(page.getByLabel('补充说明')).toHaveValue(note);
@@ -138,6 +166,7 @@ test('在结果页完成自愿结社的连续追问，改答即时重算并保�
   await page.setViewportSize({ width: 375, height: 740 });
   await openPreview(page, ['no', 'yes']);
   const special = page.locator('[data-group="selfRule"]');
+  await click(page, '判断依据');
   await special.locator('summary').click();
   const last = special.locator('.answer-check').last();
   for (let n = 1; n <= 4; n++) {
@@ -146,12 +175,16 @@ test('在结果页完成自愿结社的连续追问，改答即时重算并保�
   }
   await expect(page.locator('.branch-result h2')).toHaveText('无政府共产主义');
   await expect(page.locator('.report-wheel')).toBeVisible();
+  await page.keyboard.press('Escape');
   await click(page, '保存报告');
   await expect(button(page, '已保存')).toBeVisible();
+  await click(page, '判断依据');
+  await special.locator('summary').click();
   await choose(last, '不支持');
   await expect(last).toContainText('私人产权');
   await choose(last, '支持');
   await expect(page.locator('.branch-result h2')).toHaveText('无政府资本主义');
+  await page.keyboard.press('Escape');
   await expect(button(page, '保存报告')).toBeVisible();
   const before = await progress(page);
   await page.reload();
@@ -159,9 +192,12 @@ test('在结果页完成自愿结社的连续追问，改答即时重算并保�
   await page.locator('#field-economy').click();
   await expect(last).toBeFocused();
   await expect(last).toContainText('私人产权');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await page.getByLabel('筛选领域').selectOption('economy');
   await expect(page.locator('.branch-record')).toHaveCount(2);
   await page.getByLabel('筛选领域').selectOption('');
+  await page.keyboard.press('Escape');
   await page.locator('#field-government').click();
   await expect(page.locator('.answer-check:focus')).toContainText('取代政府');
   const first = special.locator('.answer-check').first();
@@ -173,20 +209,26 @@ test('在结果页完成自愿结社的连续追问，改答即时重算并保�
   await expect(special.getByRole('radiogroup')).toHaveCount(1);
   await expect(special.locator('input:checked')).toHaveCount(0);
   await expect(page.locator('.branch-result')).not.toContainText('无政府资本主义');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await expect(page.locator('.branch-record')).toHaveCount(2);
   const revised = await progress(page);
+  await page.keyboard.press('Escape');
   await click(page, '本地数据');
   await page.locator('.saved-report').click();
   await expect(page.locator('.branch-result h2')).toHaveText('无政府共产主义');
   await expect(page.locator('.field-positions button')).toHaveCount(6);
   await expect(page.locator('.report-wheel')).toBeVisible();
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await expect(page.getByRole('searchbox')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.locator('#field-economy').click();
   await expect(last).toBeFocused();
   await expect(special).toContainText('生活物资按需要分配');
   await expect(page.locator('input[type=radio]')).toHaveCount(0);
   await expect(button(page, '撤销这一步')).toHaveCount(0);
   await expect(button(page, '修改回答')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await click(page, '返回本地数据');
   await click(page, '关闭');
   expect(await progress(page)).toEqual(revised);
@@ -212,8 +254,11 @@ test('在领域中改动市场主张只撤回关联核对，保留公交选择�
   await choose(check(page, 'market/check/a'), '支持');
   const after = (await progress(page)).adaptive;
   expect(transit(after.answers)).toEqual(transit(prior.adaptive.answers));
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await page.getByRole('searchbox').fill('日用品');
   const topic = JSON.parse(await download(page, button(page, '下载单题记录')));
+  await page.keyboard.press('Escape');
   const data = JSON.parse(await download(page, button(page, '下载答卷')));
   expect(topic.answers.map(row => [row.question, row.choice])).toEqual(data.answers
     .filter(row => row.topic === topic.topic).map(row => [row.question, row.choice]));
@@ -230,6 +275,7 @@ test('结果页先核对地方制度，再回主问卷改变前提，只在确�
   await choose(check(page, prefix + 'A'), '不支持');
   await choose(check(page, prefix + 'D'), '不支持');
   await choose(check(page, prefix + 'E'), '不确定');
+  await page.keyboard.press('Escape');
   await click(page, '继续答题');
   await click(page, '支持');
   await expect(page.locator('#proposition')).toContainText('取代政府');

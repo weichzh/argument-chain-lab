@@ -3,15 +3,31 @@ import { Search, Download, ListChecks, X } from 'lucide-react';
 import { download } from '../lib/reportDownload.js';
 import { surveyText } from '../lib/surveyReport.js';
 
-export function ReportSheet({ title, onDismiss, children }) {
+export function ReportSheet({ title, onDismiss, children, targetId, wide }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
-    ref.current.showModal();
-    ref.current.querySelector('h2').focus({ preventScroll: true });
-    ref.current.querySelector('.report-sheet-body').scrollTop = 0;
+    const dialog = ref.current;
+    const opener = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
-  return <dialog ref={ref} className="report-sheet survey-checks" id="survey-checks" aria-labelledby="survey-checks-title"
-    onClose={onDismiss} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    const target = targetId && document.getElementById(targetId);
+    dialog.querySelector('.report-sheet-body').scrollTop = 0;
+    (target || dialog.querySelector('h2')).focus({ preventScroll: true });
+    if (target) target.scrollIntoView({ block: 'nearest' });
+  }, [targetId, title]);
+  return <dialog ref={ref} className={wide ? 'report-sheet result-sheet' : 'report-sheet survey-checks'} id="survey-checks" aria-labelledby="survey-checks-title"
+    onKeyDown={event => {
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      event.currentTarget.close();
+    }}
+    onClose={event => { if (!event.currentTarget.open) onDismiss(); }} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
     <div className="report-sheet-content">
       <header>
         <h2 id="survey-checks-title" tabIndex={-1}>{title}</h2>

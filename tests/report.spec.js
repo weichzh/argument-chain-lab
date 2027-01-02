@@ -27,9 +27,11 @@ test('保存整份答卷，重测后只读查看和删除，保留新测试草�
   await expect(button(page, '修改回答')).toHaveCount(0);
   await expect(button(page, '重新测试')).toHaveCount(0);
   await expect(button(page, '保存报告')).toHaveCount(0);
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await expect(page.getByRole('searchbox')).toBeVisible();
   await page.getByRole('searchbox').fill(privateNote);
   await expect(page.locator('.branch-record')).toHaveCount(1);
+  await page.keyboard.press('Escape');
   await click(page, '返回本地数据');
   page.once('dialog', dialog => dialog.dismiss());
   await page.getByRole('button', { name: /^删除.*报告$/ }).click();
@@ -45,6 +47,7 @@ test('保存整份答卷，重测后只读查看和删除，保留新测试草�
 test('核对后重新评分，旧存档和当前答卷分别保留', async ({ page }) => {
   await openRole(page, '最小政府');
   await click(page, '保存报告');
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await expect(page.getByRole('searchbox')).toBeVisible();
   await page.locator('.branch-record').filter({ hasText: '当地日用品供应稳定' }).getByRole('button', { name: '修改回答' }).click();
   await click(page, '不确定');
@@ -68,8 +71,10 @@ test('分享各领域时只包含标题和认同，预览与下载图片一致',
   await page.setViewportSize({ width: 320, height: 680 });
   const session = await openRole(page, '最小政府', privateNote);
   const cards = shareChoices(session);
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await expect(page.getByRole('searchbox')).toBeVisible();
   await page.getByRole('searchbox').fill(privateNote);
+  await page.keyboard.press('Escape');
   await click(page, '分享报告');
   const scope = page.getByLabel('分享范围');
   await expect(scope).toHaveValue('overall');

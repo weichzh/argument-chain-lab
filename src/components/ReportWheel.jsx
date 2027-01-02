@@ -25,7 +25,7 @@ function WheelTopics({ section, item, choose, onEvidence }) {
   </div>;
 }
 
-export default function ReportWheel({ groups, focus, select, highlight, onEvidence }) {
+export default function ReportWheel({ groups, focus, select, highlight, onEvidence, openTopic }) {
   const canvas = useRef(null);
   const [counts, setCounts] = useState(false);
   const [hovered, setHovered] = useState(null);
@@ -48,6 +48,7 @@ export default function ReportWheel({ groups, focus, select, highlight, onEviden
   };
   const choose = (section, topic) => {
     setHovered(null);
+    if (topic && topic.kind !== 'empty') openTopic?.(topic.id);
     if (!section || (pinned === section && !topic)) select(null);
     else select({ domain: section.domain, section: section.id, item: (topic || preferred(section.items)).id });
   };

@@ -43,6 +43,7 @@ test('取消改答保留草稿和原答，确认改答才替换失效的问题',
   await page.locator('textarea').fill('待补充');
   const before = (await progress(page)).adaptive;
   await click(page, '先看结果');
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await button(page, '修改回答').first().click();
   await expect(button(page, '不支持')).toHaveAttribute('aria-pressed', 'true');
   await click(page, '支持');
@@ -51,6 +52,7 @@ test('取消改答保留草稿和原答，确认改答才替换失效的问题',
   await expect(page.locator('textarea')).toHaveValue('待补充');
   expect((await progress(page)).adaptive).toEqual(before);
   await click(page, '先看结果');
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await button(page, '修改回答').first().click();
   await click(page, '支持');
   page.once('dialog', dialog => dialog.dismiss());
@@ -71,6 +73,7 @@ test('改答仅影响未提交的补充说明时也须先确认', async ({ page 
   await page.locator('.question-tools summary').click();
   await page.getByLabel('补充说明').fill('这一项的草稿');
   await click(page, '先看结果');
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await click(page, '修改回答');
   await click(page, '不支持');
   const before = (await progress(page)).adaptive;
@@ -97,6 +100,7 @@ test('制度改答后回看最近一题，不能把言论自由的原话移入�
   await page.getByLabel('补充说明').fill('只有言论题使用此说明');
   await click(page, '支持');
   await click(page, '先看结果');
+  await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await button(page, '修改回答').nth(1).click();
   await click(page, '不支持');
   page.once('dialog', dialog => dialog.accept());

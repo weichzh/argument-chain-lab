@@ -49,7 +49,7 @@ function priority(state, queue) {
   };
   const pool = core.length ? core : queue;
   const current = pool.reduce((best, q) => !best || rank(q) < rank(best) ? q : best, null);
-  return { current, firstComplete: !core.length };
+  return { current, pendingCore: core.length, firstComplete: !core.length };
 }
 
 function scoreInputs(state) {

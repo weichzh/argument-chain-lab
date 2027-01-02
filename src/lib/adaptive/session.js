@@ -34,10 +34,12 @@ export function resume(session) {
   return { ...session, report: false, extended: firstComplete || session.extended, roundStart: rows.length };
 }
 
+export const extensionSize = 8;
+
 function stopHere(session, plan) {
   if (!plan.current) return true;
   if (!session.extended) return plan.firstComplete;
-  if (!plan.firstComplete || plan.rows.length - session.roundStart < 8) return false;
+  if (!plan.firstComplete || plan.rows.length - session.roundStart < extensionSize) return false;
   return ['gate', 'detail'].includes(plan.current.kind)
     || (plan.current.kind === 'position' && plan.current.id !== plan.rows.at(-1).id);
 }

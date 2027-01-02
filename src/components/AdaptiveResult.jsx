@@ -4,7 +4,7 @@ import { resultSummary } from '../lib/adaptive/summary.js';
 import { byTopic } from '../lib/surveyBank.js';
 import AnswerChecks from './AnswerChecks.jsx';
 
-export default function AdaptiveResult({ plan, score, position, locate, report }) {
+export default function AdaptiveResult({ plan, score, position, showEvidence, showRecords, report }) {
   const { title, idea, type } = resultSummary(plan, score, position);
   const related = score.verified.filter(row => row.name !== title).map(row => row.name);
   if (score.match && score.match !== title && !related.includes(score.match)) related.unshift(score.match);
@@ -12,9 +12,9 @@ export default function AdaptiveResult({ plan, score, position, locate, report }
   return <section className="branch-result" aria-label="意识形态匹配">
     <div className="position-title">
       <h1 tabIndex={-1}>{report ? '我的答卷' : '当前结果'}</h1>
-      <span>已答 {plan.rows.length} 题</span>
+      <button type="button" className="survey-link" aria-haspopup="dialog" aria-label="查看原答" onClick={showRecords}>已答 {plan.rows.length} 题</button>
     </div>
-    {score.overall ? <button id="overall" type="button" className="survey-link" onClick={() => locate('match-details')}>{type}</button>
+    {score.overall ? <button id="overall" type="button" className="survey-link" aria-haspopup="dialog" onClick={showEvidence}>{type}</button>
       : <div className="result-label">{type}</div>}
     <h2 aria-live="polite">{title}</h2>
     {idea && <p>{idea}</p>}
@@ -49,13 +49,11 @@ export function Evidence({ score, plan, locate, respond }) {
   const finished = new Set([...sources.keys(), ...plan.skipped.map(row => row.id)]);
   for (const row of plan.queue) finished.delete(row.id);
   return <section className="branch-evidence" id="match-details" tabIndex={-1}>
-    <h2>判断依据</h2>
     <p>已结束 {finished.size} / {byTopic.size} 个议题{plan.skipped.length > 0 && '，其中 ' + plan.skipped.length + ' 个未采用'}。</p>
     <p>已涉及 {score.answered} 个议题，{score.comparable} 个可比较{score.comparable > 0 && '，' + confirmed + ' 个通过情境核对'}。</p>
     {!score.overall && <p>暂未确定整体流派。{score.match && <>已核对的局部参照　<strong>{score.match}</strong></>}</p>}
     <References title="已核对的立场" entries={score.verified} sources={sources} />
     <References title="初步匹配" entries={score.references} sources={sources} preliminary />
-    {respond && <p>展开各领域可以核对或修改回答。修改后，匹配结果会随之更新。</p>}
-    <AnswerChecks plan={plan} fields={score.fields} sources={sources} locate={locate} respond={respond} />
+    <AnswerChecks plan={plan} sources={sources} locate={locate} respond={respond} />
   </section>;
 }

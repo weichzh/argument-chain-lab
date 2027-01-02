@@ -15,7 +15,7 @@ function FieldPositions({ fields, current, reader, highlight, groups }) {
   return <div className="field-positions" role="group" aria-label="各领域倾向"
     onPointerLeave={() => highlight(null)} onBlur={() => highlight(null)}>
     {fields.map(field => <button key={field.id} type="button" id={'field-' + field.id} data-domain={field.id}
-      aria-pressed={current === field.id}
+      aria-pressed={current === field.id} aria-haspopup={reader.openTopic ? 'dialog' : undefined}
       onPointerEnter={event => { if (event.pointerType === 'mouse') highlight(field.id); }}
       onFocus={() => highlight(field.id)}
       onClick={event => {
@@ -53,7 +53,7 @@ export default function ReportComposition({ title, cards, position, survey, onLo
           survey={survey} onLocal={onLocal} continuation={continuation} />}
     </div>
     {!empty && <>
-      <ReportWheel groups={groups} focus={focus} select={select} highlight={reader.page ? current : hovered}
+      <ReportWheel openTopic={reader.openTopic} groups={groups} focus={focus} select={select} highlight={reader.page ? current : hovered}
         onEvidence={(topic, button) => reader.enter({ kind: 'topic', domain: focus.domain, topic }, button)} />
       {children}
     </>}

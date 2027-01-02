@@ -5,8 +5,15 @@ import Question from './SurveyQuestion.jsx';
 import SurveyAnswers from './SurveyAnswers.jsx';
 import { SurveyHeader } from './Landing.jsx';
 import { schedule } from '../lib/adaptive/engine.js';
-import { change, emptySession, resume, reviewAnswer, submit, undo } from '../lib/adaptive/session.js';
+import { change, emptySession, extensionSize, resume, reviewAnswer, submit, undo } from '../lib/adaptive/session.js';
 import '../styles-adaptive.css';
+
+function estimatedRoundSize(session, plan) {
+  if (session.extended) return extensionSize;
+  if (plan.positions.power === 'unsure') return 5;
+  if (plan.gates.central === 'no') return 7;
+  return 17;
+}
 
 function confirmChanges(session, revised, withdrawn) {
   const removed = Object.keys(session.answers).filter(key => !revised.answers[key] && key !== withdrawn);
@@ -48,6 +55,7 @@ export default function Survey({ session, update, home, local, blocked }) {
     }
     setEdit(null);
     setPreview(false);
+    return true;
   };
   const respond = (key, reply) => {
     const revised = reviewAnswer(session, key, reply);
@@ -64,6 +72,8 @@ export default function Survey({ session, update, home, local, blocked }) {
     if (edit) setEdit({ ...edit, note });
     else update({ ...session, draft: note });
   };
+  const completed = plan.rows.length - session.roundStart;
+  const total = Math.max(estimatedRoundSize(session, plan), completed + Math.max(plan.pendingCore, 1));
   const currentKey = list ? null : question.key;
   useLayoutEffect(() => {
     globalThis.scrollTo({ top: 0, behavior: 'instant' });
@@ -81,8 +91,10 @@ export default function Survey({ session, update, home, local, blocked }) {
     </SurveyHeader>
     {sheet && <AnswerSheet rows={plan.rows} submit={save} onClose={() => setSheet(false)} />}
     <main className={list ? 'survey-body survey-wide' : 'survey-body branch one-question'} tabIndex={-1} ref={main}>
-      {list ? <SurveyAnswers session={session} edit={editRow} respond={respond}
+      {list ? <SurveyAnswers session={session} edit={editRow} save={save} respond={respond}
         local={local} restart={restart} more={() => update(resume(session))} /> : <>
+        {!edit && <progress className="round-progress" aria-label="本轮预计进度" title="本轮预计进度会随回答调整"
+          value={completed} max={total} />}
         <Question key={question.key} question={question} number={edit ? plan.rows.indexOf(edit.row) + 1 : plan.rows.length + 1}
           note={edit?.note ?? session.draft} editing={Boolean(edit)} blocked={blocked || sheet} selected={edit?.reply}
           previous={!edit && plan.rows.length ? back : null} choose={choose} write={write} />

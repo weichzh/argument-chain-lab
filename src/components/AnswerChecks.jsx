@@ -45,7 +45,7 @@ function Check({ row, respond, locate }) {
   </div>;
 }
 
-function SpecialChecks({ groups, locate, respond }) {
+function SpecialChecks({ groups, locate, respond, expanded }) {
   if (!groups.size) return null;
   return <section className="branch-special">
     <h3>进一步核对</h3>
@@ -53,7 +53,7 @@ function SpecialChecks({ groups, locate, respond }) {
       const title = subjects[group] || probes[group]?.subject || byTopic.get(prompts[0].id).title;
       const answered = prompts.filter(row => row.reply).length;
       const status = answered === prompts.length ? '已答' : answered ? '继续回答' : '可选';
-      return <details key={group} className="followup-evidence" data-group={group}>
+      return <details open={expanded} key={group} className="followup-evidence" data-group={group}>
         <summary>{title} · {status}</summary>
         {prompts.map(row => <Check key={row.key} row={row} respond={respond} locate={locate} />)}
       </details>;
@@ -61,31 +61,31 @@ function SpecialChecks({ groups, locate, respond }) {
   </section>;
 }
 
-export default function AnswerChecks({ plan, fields, sources, respond, locate }) {
+export default function AnswerChecks({ plan, field, sources, respond, locate, topic }) {
   const prompts = respond ? reviewQuestions(plan) : plan.rows;
+  if (topic) return prompts.filter(row => row.id === topic && !row.reply).map(row =>
+    <Check key={row.key} row={row} respond={respond} locate={locate} />);
   const special = new Map();
-  const questions = new Map();
   for (const row of prompts) {
-    const target = row.kind === 'special' ? special : questions;
-    const key = row.kind === 'special' ? row.group : row.id;
-    if (!target.has(key)) target.set(key, []);
-    target.get(key).push(row);
+    if (row.kind !== 'special') continue;
+    if (field && !field.topics.includes(row.id) && !(field.id === 'economy' && row.type === 'production')) continue;
+    if (!special.has(row.group)) special.set(row.group, []);
+    special.get(row.group).push(row);
   }
   return <>
-    <SpecialChecks groups={special} respond={respond} locate={locate} />
-    {fields.filter(field => field.topics.length).map(field =>
-      <details key={field.id} id={'evidence-' + field.id}>
-        <summary>{field.title} · {field.topics.length} 项{field.name && '　' + field.name}</summary>
-        {field.topics.map(id => {
-          const item = sources.get(id);
-          const rows = questions.get(id) || [];
-          const same = rows.some(row => row.statement === item.answer);
-          return <section key={id} className="topic-checks">
-            <h3>{item.title}{item.status !== item.answer && <span> · {item.status}</span>}</h3>
-            {!same && <p>{item.answer}</p>}
-            {rows.map(row => <Check key={row.key} row={row} respond={respond} locate={locate} />)}
-          </section>;
-        })}
-      </details>)}
+    {field && <section id={'evidence-' + field.id}>
+      {field.topics.map(id => {
+        const item = sources.get(id);
+        const rows = prompts.filter(row => row.id === id && row.kind !== 'special');
+        const same = rows.some(row => row.statement === item.answer);
+        return <section key={id} className="topic-checks">
+          <h3>{item.title}{item.status !== item.answer && <span> · {item.status}</span>}</h3>
+          {!same && <p>{item.answer}</p>}
+          {rows.map(row => <Check key={row.key} row={row} respond={respond} locate={locate} />)}
+        </section>;
+      })}
+      {!field.topics.length && !special.size && <p>该领域暂无可核对的回答。</p>}
+    </section>}
+    <SpecialChecks groups={special} respond={respond} locate={locate} expanded={Boolean(field)} />
   </>;
 }
