@@ -1,13 +1,13 @@
 {
   "schema": "argument-chain-release",
-  "applicationVersion": "2.6.0",
+  "applicationVersion": "2.6.1",
   "modelVersion": "2.3.0",
   "modelFile": "assets/survey-bank-B3xJhDAo.js",
   "modelSha256": "e0b1575d038798062f4cb717ce20907f819eda454e349fcc5c2ec54ee07a7cd2",
   "adaptiveEdition": 9,
-  "adaptiveFile": "assets/adaptive--ojbL5PP.js",
-  "adaptiveSha256": "8608580f073b5a2762adf7fee32d6ca93847e8e6d1363ed05eed142fe47fd8da",
-  "sourceCommit": "e6fc1f85f938bc182f796d5e4859ab23706fc696",
+  "adaptiveFile": "assets/adaptive-BNkdBh-_.js",
+  "adaptiveSha256": "3b0ac76604c1719c069dfe9c7bb6840bfa52f8e76fca960bf040753ed9fc93bb",
+  "sourceCommit": "8ddc3e460ad517720a9c7cefb200f85d3e864e34",
   "sourceDirty": false,
-  "builtAt": "2026-12-31T19:07:04.978Z"
+  "builtAt": "2027-01-02T07:02:57.853Z"
 }
