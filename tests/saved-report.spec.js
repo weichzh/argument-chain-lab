@@ -9,7 +9,7 @@ import { profile } from '../src/lib/surveyReport.js';
 import { currentPrompt, newSurvey, reduceSurvey } from '../src/lib/surveyState.js';
 import { describeSubjects, subjectSections } from '../src/lib/reportSubjects.js';
 import { directionNames } from '../src/data/reportDirections.js';
-import { decodeReport, encodeReport, publicReport, shareChoices } from '../src/lib/reportSnapshot.js';
+import { decodeReport, encodeReport, publicReport } from '../src/lib/reportSnapshot.js';
 
 const privateText = '这条说明只保留在我的答卷中。';
 const personal = reportFixture('own', privateText);
@@ -162,7 +162,7 @@ test('跨领域参照的相关议题只取自实际依据，翻阅后返回原�
   expect(await saved(page)).toEqual(broad);
 });
 
-test('相同的初答和不同的量刑理由保留同一跨领域参照，各处依据与分享范围相符', async ({ page }) => {
+test('相同的初答和不同的量刑理由保留同一跨领域参照，分享保留整体结论', async ({ page }) => {
   const initial = recordedInitial(originalOpenings.desert, '2.0.1');
   for (const [expected, path] of [['报应主义', ['principle', 'no', 'required']], ['刑罚威慑论', ['outcome', 'yes', 'condition']]]) {
     let state = reduceSurvey(initial, { type: 'pressure', topic: 'justice' });
@@ -177,11 +177,9 @@ test('相同的初答和不同的量刑理由保留同一跨领域参照，各�
     await expect(page.locator('.related-topics #entry-justice')).toHaveCount(0);
     await click(page, '返回立场');
     await click(page, '分享报告');
-    const scope = page.getByRole('combobox', { name: '分享范围' });
-    await expect(scope).toHaveValue('overall');
+    await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
     await expect(page.locator('dialog img')).toHaveAttribute('alt', /^自由民主主义，/);
-    await scope.selectOption('rights');
-    await expect(page.locator('dialog img')).toHaveAttribute('alt', new RegExp('^公民权利 · ' + expected + '，'));
+    await expect(page.locator('dialog img')).not.toHaveAttribute('alt', new RegExp(expected));
     await click(page, '关闭');
   }
 });
@@ -312,7 +310,7 @@ test('旧链接在原历史记录中换为精简地址，旧存档仍能查看�
   expect((await download(page, '保存图片')).equals(original)).toBe(true);
   await click(page, '分享报告');
   await expect(page.locator('dialog img')).toBeVisible();
-  await expect(page.getByRole('dialog')).toContainText('只展示制度安排和一条认同');
+  await expect(page.getByRole('dialog')).toContainText('原答和补充说明留在本机');
   expect(await savedCount(page)).toBe(1);
 });
 
@@ -374,11 +372,13 @@ test('长原话保留在详情里，同一结论的两段私人文字导出相�
 test('禁用剪贴板后给出可选中的完整链接', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', '使用 Chromium 的剪贴板权限控制');
   await context.grantPermissions([]);
+  await page.setViewportSize({ width: 320, height: 568 });
   await openReport(page, conditional);
   await click(page, '分享报告');
   await click(page, '复制链接');
   const manual = page.getByRole('textbox', { name: '分享链接' });
   await expect(manual).toBeFocused();
+  expect(await page.getByRole('dialog').evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
   const selected = await manual.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd));
   expect(decodeReport(new URL(selected).hash)).toEqual(publicReport(conditional));
 });
@@ -417,17 +417,14 @@ test('全量补答后，经济立场同时呈现市场、劳动与税收，其�
   expect(await saved(page)).toEqual(result);
 });
 
-test('分享范围和预览同步，所有下载图片尺寸一致，切换不附加答卷或检索内容', async ({ page, context }) => {
+test('旧存档也只生成一张报告，原链接打开和下载不附加答卷或检索内容', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.setViewportSize({ width: 320, height: 610 });
   const { result } = mixedEconomyReport(privateText);
-  const cards = shareChoices(result);
+  const card = publicReport(result);
   await openReport(page, result);
   await click(page, '分享报告');
-  const scope = page.getByRole('combobox', { name: '分享范围' });
-  await expect(scope).toHaveValue('government');
-  for (const id of ['international', 'government', 'economy']) await scope.selectOption(id);
-  const card = cards.fields.get('economy');
+  await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
   const image = page.locator('dialog img');
   await expect(image).toHaveAttribute('alt', card.headline + '，' + card.agreement);
   await expect(image).toBeVisible();
@@ -437,8 +434,8 @@ test('分享范围和预览同步，所有下载图片尺寸一致，切换不�
   const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
   expect(decodeReport(url.hash)).toEqual(card);
   await page.goto(url.href);
-  await expect(page.locator('.shared-domain')).toHaveText('经济制度');
-  await expect(page.locator('.shared-report h1')).toHaveText('混合经济');
+  await expect(page.locator('.shared-domain')).toHaveText('政治制度');
+  await expect(page.locator('.shared-report h1')).toHaveText('联邦主义');
   await expect(page.locator('main')).not.toContainText(privateText);
   await expect(page.getByRole('searchbox')).toHaveCount(0);
   await checkWidth(page);

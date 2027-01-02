@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import openings from './fixtures/survey-openings.json' with { type: 'json' };
 import current from './fixtures/survey-openings-2.1.json' with { type: 'json' };
+import { replayAdaptive } from '../tests/fixtures/replayAdaptive.js';
 import { availableCase, cases, topics } from '../src/lib/surveyBank.js';
 import { schools } from '../src/data/surveySchools.js';
 import { fieldReferences } from '../src/data/fieldReferences.js';
@@ -11,7 +12,7 @@ import { reportDocuments, searchReport } from '../src/lib/reportSearch.js';
 import { endorsement } from '../src/lib/surveyFindings.js';
 import { describeSubjects } from '../src/lib/reportSubjects.js';
 import {
-  decodeReport, encodeReport, headlineParts, publicReport, savedSummary, shareChoices, siteAddress, validPublicReport,
+  decodeReport, encodeReport, headlineParts, publicReport, savedSummary, fieldSummary, siteAddress, validPublicReport,
 } from '../src/lib/reportSnapshot.js';
 import { legacyHash, legacyReport, mixedEconomyReport, recordedInitial, reportFixture, submitChoice } from './lib/survey/report-fixtures.mjs';
 
@@ -38,16 +39,14 @@ let count = 0;
 let longest = 0;
 function check(state) {
   const card = publicReport(state);
-  const choices = shareChoices(state);
-  assert.deepEqual(choices.main, card);
-  assert.equal(choices.fields.size, 6);
   const { overall, fields: domains, groups, coverage, match } = profile(state);
   const reordered = matchSchools(state, groups, schools.toReversed(), fieldReferences.toReversed());
   assert.deepEqual(reordered, { overall, fields: domains, coverage, match }, '参照目录倒序后结论发生变化');
   const visible = domains.find(field => field.match) || domains.find(field => field.signals.length);
   const neutral = { headline: '还没有明确的流派', agreement: '' };
-  for (const [id, excerpt] of choices.fields) {
-    const field = domains.find(row => row.id === id);
+  for (const field of domains) {
+    const { id } = field;
+    const excerpt = fieldSummary(field, groups);
     const signal = field.signals[0];
     const name = field.match?.name || signal?.direction;
     if (name) {
@@ -55,7 +54,6 @@ function check(state) {
       const expected = field.match?.agreement[0].text ||
         '支持「' + endorsement(groups.find(group => group.topic.id === signal.id)).item.short + '」';
       assert.equal(excerpt.agreement, expected);
-      assert.deepEqual(choices.options.find(option => option.id === id).card, excerpt);
     } else {
       assert.deepEqual(excerpt, neutral);
     }
@@ -63,8 +61,7 @@ function check(state) {
     assert.deepEqual(decodeReport(encodeReport(excerpt)), excerpt, id);
   }
   if (overall) assert.deepEqual(card, { headline: overall.name, agreement: overall.agreement[0].text });
-  else assert.deepEqual(card, visible ? choices.fields.get(visible.id) : neutral);
-  assert.deepEqual(choices.options.find(option => option.id === choices.defaultId).card, card);
+  else assert.deepEqual(card, visible ? fieldSummary(visible, groups) : neutral);
   assert(!JSON.stringify(card).includes('我的个人补充'));
   const hash = encodeReport(card);
   assert.deepEqual(decodeReport(hash), card);
@@ -141,7 +138,7 @@ for (const state of [economic.initial, economic.result]) {
   assert.equal(overall, null);
   assert.equal(fields.find(field => field.id === 'economy').match.name, '混合经济');
   assert.equal(fields.find(field => field.id === 'society').match.name, '福利国家');
-  assert.equal(shareChoices(state).fields.get('economy').headline, '经济制度 · 混合经济');
+  assert.equal(fieldSummary(fields.find(row => row.id === 'economy'), profile(state).groups).headline, '经济制度 · 混合经济');
 }
 const partial = change(answers, 'market.2', 'unsure');
 const reversed = change(change(partial, 'market.1', 'yes'), 'market.2', 'no');
@@ -165,7 +162,6 @@ assert.doesNotMatch(surveyText(broadSurvey), /暂未找到跨领域参照/);
 assert.equal(broad.overall.name, '社会民主主义');
 assert.deepEqual(broad.coverage, ['政治制度', '经济制度', '社会生活']);
 assert.equal(profile(recordedInitial(current.libertyAndAid, '2.1.0')).overall, null);
-assert.deepEqual(shareChoices(personal), shareChoices(reportFixture('own', '另一段完全不同的个人原话')));
 assert.equal(profile(personal).reflection.label, '原话');
 const withheld = check(personal);
 assert.deepEqual(withheld, check(reportFixture('own', '另一段完全不同的个人原话')));
@@ -211,10 +207,35 @@ for (const invalid of [
   assert.equal(validPublicReport(invalid), false);
   assert.throws(() => encodeReport(invalid));
 }
+const role = { name: '社会自由主义', positions: { power: 'a', speech: 'a', income: 'a', market: 'b' } };
+const overview = publicReport(replayAdaptive(role, { note: privateText }));
+assert.deepEqual(overview, publicReport(replayAdaptive(role)));
+assert.equal(overview.headline, '初步参照 · 社会自由主义');
+assert.deepEqual(overview.fields[2], [{ text: '市场竞争', tone: 'right' }, { text: '税收再分配', tone: 'left' }]);
+assert.deepEqual(overview.chart[4], [0, 1, 0, 0, 8]);
+assert.deepEqual(decodeReport(encodeReport(overview)), overview);
+assert.deepEqual(savedSummary(overview), overview);
+for (const row of [
+  [], [{ text: '', tone: 'left' }], [{ text: '文字', tone: 'other' }],
+  [{ text: '私\u202e人', tone: 'right' }], [{ ...overview.fields[0][0], note: privateText }],
+  Array(3).fill(overview.fields[0][0]),
+]) {
+  const invalid = { ...overview, fields: [row, ...overview.fields.slice(1)] };
+  assert.throws(() => encodeReport(invalid));
+  assert.equal(decodeReport('#report=3.' + Buffer.from(JSON.stringify(Object.values(invalid))).toString('base64url')), null);
+}
+for (const chart of [
+  [], null, overview.chart.slice(1),
+  ...[[0, 0], [0, 0, -1, 0, 0], [7, 1, 0, 0, 0], [0, 0, 0, 0, 0.1], [1, 0, 0, 0, privateText]]
+    .map(counts => [counts, ...overview.chart.slice(1)]),
+]) {
+  assert.equal(savedSummary({ ...overview, chart }), null);
+  assert.throws(() => encodeReport({ ...overview, chart }));
+}
 const hosted = 'https://example.org/argument-chain-lab/';
 assert.equal(siteAddress(hosted + 'index.html?source=anything#report=other'), hosted);
 assert.equal(siteAddress(hosted), hosted);
 assert.equal(siteAddress('file:///tmp/private-home.html'), '');
 assert.equal(siteAddress('data:text/plain,abc'), '');
 assert.equal(siteAddress('invalid'), '');
-console.log('分享报告验证通过，覆盖 ' + count + ' 份答卷，最长链接片段 ' + longest + ' 个字符。');
+console.log('分享报告验证通过，覆盖 ' + count + ' 份答卷，旧版最长链接片段 ' + longest + ' 个字符。');

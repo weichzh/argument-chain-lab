@@ -24,7 +24,8 @@ export default function Landing({ started, completed, onTest, onSkill, onMethod 
   return <main className="survey-homepage">
     <div className="home-center">
       <DialogueMark />
-      <h1>政治立场测试</h1>
+      <h1>政见图谱</h1>
+      <p>政治立场测试</p>
       <button className="survey-main" type="button" onClick={onTest}>
         {completed ? '查看答卷' : started ? '继续测试' : '开始测试'}<ArrowRight aria-hidden="true" size={21} />
       </button>

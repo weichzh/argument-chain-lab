@@ -1,9 +1,9 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Search, Download, ListChecks, X } from 'lucide-react';
+import { ChevronLeft, Search, Download, ListChecks, X } from 'lucide-react';
 import { download } from '../lib/reportDownload.js';
 import { surveyText } from '../lib/surveyReport.js';
 
-export function ReportSheet({ title, onDismiss, children, targetId, wide }) {
+export function ReportSheet({ title, onDismiss, onBack, children, targetId, wide }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -25,11 +25,13 @@ export function ReportSheet({ title, onDismiss, children, targetId, wide }) {
     onKeyDown={event => {
       if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return;
       event.preventDefault();
+      if (onBack) return onBack();
       event.currentTarget.close();
     }}
     onClose={event => { if (!event.currentTarget.open) onDismiss(); }} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
     <div className="report-sheet-content">
       <header>
+        {onBack && <button type="button" aria-label="返回" onClick={onBack}><ChevronLeft size={22} /></button>}
         <h2 id="survey-checks-title" tabIndex={-1}>{title}</h2>
         <button type="button" aria-label={'关闭' + title} onClick={() => ref.current.close()}><X size={21} /></button>
       </header>

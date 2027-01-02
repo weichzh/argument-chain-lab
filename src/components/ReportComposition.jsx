@@ -31,14 +31,13 @@ function FieldPositions({ fields, current, reader, highlight, groups }) {
   </div>;
 }
 
-export default function ReportComposition({ title, cards, position, survey, onLocal, reader, continuation, children, overview, tools }) {
+export default function ReportComposition({ title, card, position, survey, onLocal, reader, continuation, children, overview, tools }) {
   const { idea, groups, fields, overall } = position;
   const [focus, select] = useState(null);
   const [hovered, highlight] = useState(null);
   const current = reader.page ? reader.page.domain : focus?.domain;
-  const field = fields.find(row => row.id === current);
   const empty = !groups.some(group => group.rows.length);
-  const actions = !empty && cards ? <ReportActions cards={cards} field={field}
+  const actions = !empty && card ? <ReportActions card={card}
     survey={survey} onLocal={onLocal} continuation={continuation} /> : continuation;
   return <>
     <div className={'report-hero' + (empty ? ' empty-report' : '')}>

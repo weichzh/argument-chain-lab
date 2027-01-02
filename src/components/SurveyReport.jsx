@@ -5,7 +5,7 @@ import {
 } from '../lib/surveyEvidence.js';
 import { corrections } from '../lib/surveyState.js';
 import { attemptTitle, profile } from '../lib/surveyReport.js';
-import { shareChoices } from '../lib/reportSnapshot.js';
+import { publicReport } from '../lib/reportSnapshot.js';
 import { comparableCases } from '../lib/surveyRelations.js';
 import { caseForVersion, isDirect } from '../lib/surveyBank.js';
 import { useReportReader } from '../hooks/useReportReader.js';
@@ -72,11 +72,11 @@ function Checks({ survey }) {
 export default function SurveyReport({ survey }) {
   const [checking, setChecking] = useState(false);
   const reader = useReportReader(survey);
-  const { position, stats, cards } = useMemo(() => ({
-    position: profile(survey), stats: progress(survey), cards: shareChoices(survey),
+  const { position, stats, card } = useMemo(() => ({
+    position: profile(survey), stats: progress(survey), card: publicReport(survey),
   }), [survey]);
   return <article className="survey-report final-report" data-direct={isDirect(survey) || undefined}>
-    <ReportComposition position={position} cards={cards} reader={reader}>
+    <ReportComposition position={position} card={card} reader={reader}>
       {reader.page && <ReportReader reader={reader} survey={survey} position={position} />}
     </ReportComposition>
     {!!stats.direct.length && <ReportFooter survey={survey} count={stats.direct.length} reader={reader}

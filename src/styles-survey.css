@@ -76,11 +76,18 @@
 .home-center h1 {
   font-family: "Survey Title", var(--serif);
   font-weight: 900;
-  font-size: clamp(38px, 10.9vw, 72px);
+  font-size: clamp(46px, 14vw, 76px);
   line-height: 1.36;
   letter-spacing: .02em;
-  margin: clamp(22px, 4vh, 40px) 0 clamp(42px, 7.5vh, 76px);
+  margin: clamp(18px, 3.6svh, 36px) 0 0;
   white-space: nowrap;
+}
+.home-center p {
+  color: var(--ink-soft);
+  font-size: clamp(16px, 3.5vw, 19px);
+  letter-spacing: .16em;
+  padding-left: .16em;
+  margin: 8px 0 clamp(32px, 6svh, 60px);
 }
 .home-center .survey-main { min-width: 208px; height: 54px; font-size: 17px; gap: 22px; }
 .home-center nav { margin-top: 16px; gap: 0; }
@@ -130,7 +137,7 @@
 .survey-correction button[aria-pressed="true"] { color: var(--blue); border-color: var(--blue); background: var(--blue-soft); }
 .survey-reveal .survey-actions { margin-top: 24px; }
 @media (hover: hover) {
-  .survey-app .survey-main:hover { background: #102e9a; border-color: #102e9a; }
+  .survey-app .survey-main:hover:not(:disabled) { background: #102e9a; border-color: #102e9a; }
   .survey-main:hover svg:last-child, .survey-link:hover svg:last-child { transform: translateX(3px); }
   .survey-app .survey-link:hover, .survey-header button:hover, .home-center nav button:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 4px; }
 }
@@ -146,6 +153,13 @@
 @media (max-height: 700px) {
   .survey-header { height: 52px; }
   .survey-body { margin-top: 6px; }
+}
+@media (max-height: 500px) {
+  .survey-homepage { padding-block: 12px; }
+  .home-center .dialogue-mark { width: 64px; }
+  .home-center h1 { font-size: 44px; margin-top: 10px; }
+  .home-center p { margin: 2px 0 20px; }
+  .home-center nav { margin-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .survey-app *, .survey-app *::before, .survey-app *::after { transition: none; }

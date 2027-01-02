@@ -1,5 +1,6 @@
 import { expect, test } from 'playwright/test';
-import { decodeReport, encodeReport, publicReport, shareChoices } from '../src/lib/reportSnapshot.js';
+import { reportDomains } from '../src/data/reportDomains.js';
+import { decodeReport, encodeReport, publicReport } from '../src/lib/reportSnapshot.js';
 import { button, click, download, openRole, progress } from './fixtures/surveyPage.js';
 
 const privateNote = '只用于核对的本人说明';
@@ -66,34 +67,61 @@ test('核对后重新评分，旧存档和当前答卷分别保留', async ({ pa
   await expect(page.locator('.branch-result')).not.toContainText('自由意志主义');
 });
 
-test('分享各领域时只包含标题和认同，预览与下载图片一致', async ({ page, context }) => {
+test('分享整份报告，选中议题不改变摘要，预览、下载和收件人图片相同', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.setViewportSize({ width: 320, height: 680 });
   const session = await openRole(page, '最小政府', privateNote);
-  const cards = shareChoices(session);
+  const card = publicReport(session);
+  expect(card.fields).toHaveLength(6);
+  expect(card.fields[2].map(item => item.text)).toEqual(['市场竞争', '股东决定', '不以税收缩小差距']);
+  expect(card.chart).toHaveLength(12);
   await page.getByRole('button', { name: '查看原答', exact: true }).click();
   await expect(page.getByRole('searchbox')).toBeVisible();
   await page.getByRole('searchbox').fill(privateNote);
   await page.keyboard.press('Escape');
   await click(page, '分享报告');
-  const scope = page.getByLabel('分享范围');
-  await expect(scope).toHaveValue('overall');
-  for (const { id, card } of cards.options) {
-    await scope.selectOption(id);
-    await expect(page.locator('dialog img')).toHaveAttribute('alt', [card.headline, card.agreement].filter(Boolean).join('，'));
-    await expect(page.getByRole('dialog')).not.toContainText(privateNote);
-    await click(page, '复制链接');
-    await expect(page.locator('.share-status')).toHaveText('已复制分享链接');
-    const hash = new URL(await page.evaluate(() => navigator.clipboard.readText())).hash;
-    expect(decodeReport(hash)).toEqual(card);
-    expect(JSON.parse(Buffer.from(hash.split('.')[1], 'base64url').toString())).toEqual([card.headline, card.agreement]);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  await expect(dialog.locator('img')).toHaveCount(1);
+  await expect(dialog.locator('img')).toHaveAttribute('alt', /^自由意志主义/);
+  for (const { text } of card.fields.flat()) expect(await dialog.locator('img').getAttribute('alt')).toContain(text);
+  const preview = () => dialog.locator('img').evaluate(async img => Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())));
+  const initialPreview = Buffer.from(await preview());
+  await page.keyboard.press('Escape');
+  await page.locator('.wheel-label').first().click();
+  await expect(page.locator('.wheel-topics')).toBeVisible();
+  await click(page, '分享报告');
+  expect(Buffer.from(await preview()).equals(initialPreview)).toBe(true);
+  await expect(dialog).not.toContainText(privateNote);
+  await click(page, '复制链接');
+  await expect(page.locator('.share-status')).toHaveText('已复制分享链接');
+  const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(decodeReport(url.hash)).toEqual(card);
+  expect(JSON.parse(Buffer.from(url.hash.split('.')[1], 'base64url').toString())).toEqual([card.headline, card.idea, card.fields, card.chart]);
+  expect(JSON.stringify(card)).not.toContain(privateNote);
+  for (const [width, height] of [[320, 568], [844, 390], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
   }
   const image = await download(page, button(page, '保存图片'));
   expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([1200, 1500]);
-  const preview = await page.locator('dialog img').evaluate(async img => Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())));
-  expect(image.equals(Buffer.from(preview))).toBe(true);
+  expect(image.equals(initialPreview)).toBe(true);
   await page.keyboard.press('Escape');
   await expect(button(page, '分享报告')).toBeFocused();
+  await page.goto(url.href);
+  await expect(page.locator('.shared-idea')).toHaveText(card.idea);
+  await expect(page.locator('.shared-claims dt')).toHaveText(reportDomains.map(domain => domain.title));
+  await expect(page.locator('.shared-claims dd')).toHaveText(card.fields.map(row => row.map(item => item.text).join('')));
+  const chart = page.locator('.shared-chart canvas');
+  const count = card.chart.flat().reduce((total, n) => total + n, 0);
+  await expect(chart).toHaveAccessibleName(new RegExp('议题覆盖 ' + count + ' / 84'));
+  for (const [width, height] of [[1280, 720], [390, 844], [320, 568], [568, 320], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await expect(chart).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.shared-claims')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, '保存图片')).toBeInViewport({ ratio: 1 });
+  }
+  expect((await download(page, button(page, '保存图片'))).equals(image)).toBe(true);
 });
 
 test('分享链接和无效链接都能进入收件人自己的答卷', async ({ page }) => {
@@ -110,7 +138,7 @@ test('分享链接和无效链接都能进入收件人自己的答卷', async ({
   await expect(page.locator('.invalid-report')).toBeVisible();
   await page.goto('/' + hash);
   await expect(page.locator('.shared-report h1')).toHaveAccessibleName(card.headline);
-  await expect(page.locator('.shared-agreement p')).toHaveText(card.agreement);
+  await expect(page.locator('.shared-idea')).toHaveText(card.idea);
   await expect(page.locator('body')).not.toContainText(privateNote);
   await expect(page.locator('details, .report-wheel, .branch-record, .survey-data')).toHaveCount(0);
   await page.goBack();

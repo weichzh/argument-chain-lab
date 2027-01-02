@@ -4,7 +4,7 @@ import { evidence, predict, progress } from '../../../src/lib/surveyEvidence.js'
 import { currentPrompt, newSurvey, reduceSurvey, restoreSurvey } from '../../../src/lib/surveyState.js';
 import { profile, reportGroups, surveyExcerpt, surveyText } from '../../../src/lib/surveyReport.js';
 import { reportDocuments, searchReport } from '../../../src/lib/reportSearch.js';
-import { publicReport, shareChoices } from '../../../src/lib/reportSnapshot.js';
+import { publicReport, fieldSummary } from '../../../src/lib/reportSnapshot.js';
 import { openingPlan } from '../../../src/lib/surveySchedule.js';
 import { submitChoice } from './report-fixtures.mjs';
 
@@ -178,21 +178,25 @@ function checkFields() {
   const proof = find(state, '累进税制').find(hit => hit.page.kind === 'finding').page.row;
   assert(proof.evidence.some(row => row.id === 'inheritance.1'));
   assert(surveyText(state).includes('累进税制'));
-  const card = shareChoices(state).fields.get('economy');
+  const fieldCard = (result, id) => {
+    const { fields, groups } = profile(result);
+    return fieldSummary(fields.find(field => field.id === id), groups);
+  };
+  const card = fieldCard(state, 'economy');
   assert.equal(card.headline, '经济制度 · 混合经济');
   assert.equal(card.agreement, field.match.agreement[0].text);
   const changed = submit(reduceSurvey(state, { type: 'edit', id: 'wage.1' }), 'unsure');
   assert.equal(economy(changed).match.name, '市场经济');
   assert.deepEqual(economy(changed).signals, field.signals);
-  assert(!shareChoices(changed).fields.get('economy').agreement.includes('最低工资'));
+  assert(!fieldCard(changed, 'economy').agreement.includes('最低工资'));
   const background = { 'planning.1': 'yes', 'planning.2': 'no' };
   const trade = response({ ...background, 'trade.1': 'yes', 'trade.2': 'no', 'trade.4': 'yes' });
-  const tradeCard = shareChoices(trade).fields.get('international');
+  const tradeCard = fieldCard(trade, 'international');
   assert.equal(tradeCard.headline, '国际与边界 · 自由贸易主义');
   assert.match(tradeCard.agreement, /关税.*配额/);
   assert(!tradeCard.agreement.includes('投资'));
   const narrower = submit(reduceSurvey(trade, { type: 'edit', id: 'trade.4' }), 'unsure');
-  assert(!shareChoices(narrower).fields.get('international').agreement.includes('配额'));
+  assert(!fieldCard(narrower, 'international').agreement.includes('配额'));
   const tradeEvidence = profile(narrower).fields.find(field => field.id === 'international').match.agreement[0].evidence;
   assert.deepEqual(tradeEvidence.map(row => [row.id, row.answer]), [['trade.1', '支持'], ['trade.2', '不支持']]);
 }

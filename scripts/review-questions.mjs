@@ -9,7 +9,7 @@ const options = new Set(process.argv.slice(2));
 if (options.delete('--html')) {
   assert.equal(options.size, 0, '请单独使用 --html，审阅页包含所有议题。');
   const { standalonePage } = await import('./standalone-page.mjs');
-  const html = await standalonePage('scripts/review/Questions.jsx', '题库审阅 · 论证链实验室', []);
+  const html = await standalonePage('scripts/review/Questions.jsx', '题库审阅 · 政见图谱', []);
   const directory = process.env.QUESTION_REVIEW_DIR || '.tmp';
   await mkdir(directory, { recursive: true });
   const path = join(directory, 'question-review-' + edition + '.html');

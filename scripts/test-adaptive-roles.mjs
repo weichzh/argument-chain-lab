@@ -5,7 +5,7 @@ import governments from '../tests/fixtures/government.json' with { type: 'json' 
 import { evaluateAdaptive } from '../src/lib/adaptive/scoring.js';
 import { schedule } from '../src/lib/adaptive/engine.js';
 import { change, restoreSession } from '../src/lib/adaptive/session.js';
-import { headlineParts, shareChoices } from '../src/lib/reportSnapshot.js';
+import { decodeReport, encodeReport, headlineParts, publicReport } from '../src/lib/reportSnapshot.js';
 
 const scored = session => evaluateAdaptive(session.answers).score;
 const early = [];
@@ -32,8 +32,9 @@ for (const role of roles) {
   assert.deepEqual(result.verified.map(r => [r.name, r.core.join(' '), r.supports.join(' '), r.reservations.join(' ')]),
     role.references, role.name);
   for (const survey of [state, first]) {
-    const { main, defaultId, options } = shareChoices(survey);
-    assert.deepEqual(options.find(o => o.id === defaultId).card, main);
+    const main = publicReport(survey);
+    assert.deepEqual(decodeReport(encodeReport(main)), main);
+    assert.ok(main.idea && main.fields.length === 6 && main.chart.length === 12);
     assert.equal(headlineParts(main.headline).name, scored(survey).overall || role.match, role.name);
   }
   const verified = result.verified.map(r => r.name);

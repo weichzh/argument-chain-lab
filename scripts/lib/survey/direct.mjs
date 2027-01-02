@@ -11,7 +11,7 @@ import { answerPages } from '../../../src/lib/surveyReview.js';
 import { pressureSummary } from '../../../src/lib/surveySummary.js';
 import { directionTone, subjectTone } from '../../../src/lib/reportSubjects.js';
 import { expressed } from '../../../src/lib/surveySupport.js';
-import { publicReport, shareChoices, validPublicReport } from '../../../src/lib/reportSnapshot.js';
+import { publicReport, validPublicReport } from '../../../src/lib/reportSnapshot.js';
 import { submitChoice } from './report-fixtures.mjs';
 
 const privateNote = '这段补充只留在我的答卷中。';
@@ -95,7 +95,7 @@ function verifyBatches() {
     const result = profile(state);
     assert(result.groups.every(group => expressed(group, choice)));
     assert(result.fields.some(field => field.match));
-    assert(shareChoices(state).options.every(option => validPublicReport(option.card)));
+    assert(validPublicReport(publicReport(state)));
     const scenes = pressure(state);
     assert.equal(currentPrompt(scenes).kind, 'scenario');
     roundTrip(scenes);
@@ -222,7 +222,7 @@ function verifyOwnership() {
   assert.equal(pressureSummary(group), null);
   const own = answer(pressure(original, topic.id), 'own');
   assert(surveyText(own).includes(privateNote));
-  assert(!JSON.stringify(shareChoices(own).options).includes(privateNote));
+  assert(!JSON.stringify(publicReport(own)).includes(privateNote));
   assert.equal(publicReport(own).agreement, '');
   const pending = pressure(original, topic.id);
   const example = answer(answer(pending, 'depends'), 'factor2');

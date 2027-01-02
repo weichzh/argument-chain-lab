@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { decodeReport, encodeReport, shareChoices } from '../src/lib/reportSnapshot.js';
+import { decodeReport, encodeReport, publicReport } from '../src/lib/reportSnapshot.js';
 import { byTopic } from '../src/lib/surveyBank.js';
 import { schedule, replies } from '../src/lib/adaptive/engine.js';
 import { evaluateAdaptive } from '../src/lib/adaptive/scoring.js';
@@ -45,12 +45,10 @@ function verify(session) {
     assert.ok(ref.core.every(id => sources.get(id)?.confirmed), ref.name);
     for (const id of [...ref.core, ...ref.supports, ...ref.reservations]) assert.ok(sources.has(id), ref.name + ' ' + id);
   }
-  const { main, options, defaultId } = shareChoices(session);
-  assert.deepEqual(options.find(option => option.id === defaultId).card, main);
-  for (const { card } of options) {
-    assert.ok(!JSON.stringify(card).includes(privateNote));
-    assert.deepEqual(decodeReport(encodeReport(card)), card);
-  }
+  const card = publicReport(session);
+  assert.ok(!JSON.stringify(card).includes(privateNote));
+  assert.deepEqual(decodeReport(encodeReport(card)), card);
+  assert.equal(card.chart.flat().reduce((total, n) => total + n, 0), score.answered);
   return score;
 }
 

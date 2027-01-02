@@ -31,7 +31,7 @@ export default function LegacySurveyAnswers({ report }) {
         <p>{card.agreement}</p>
       </section>}
       <button type="button" className="survey-link" onClick={() =>
-        download('政治立场测试原始报告.json', report)}>下载原始报告</button>
+        download('政见图谱原始报告.json', report)}>下载原始报告</button>
     </article>
     <div className="branch answer-list">
       <h2>原答</h2>

@@ -14,7 +14,7 @@ const inlineSkill = {
     }
   },
 };
-const html = await standalonePage('src/main.jsx', '政治立场测试 · 论证链实验室', [inlineSkill]);
+const html = await standalonePage('src/main.jsx', '政见图谱 · 政治立场测试', [inlineSkill]);
 await mkdir(output, { recursive: true });
 await writeFile(`${output}/stance-interview-${version}.zip`, skill);
 await writeFile(`${output}/argument-chain-lab-${version}.html`, html);

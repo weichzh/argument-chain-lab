@@ -203,7 +203,9 @@ body:has(.report-sheet[open]) { overflow: hidden; }
   border-bottom: 1px solid var(--line);
 }
 .report-sheet-content header h2 { font-size: 21px; margin-right: auto; line-height: 1.45; }
-.report-sheet-content header button { width: 44px; flex: none; margin-right: -10px; color: var(--ink-soft); }
+.report-sheet-content header button { width: 44px; flex: none; color: var(--ink-soft); }
+.report-sheet-content header button:first-child { margin-inline: -12px -8px; }
+.report-sheet-content header button:last-child { margin-right: -10px; }
 .report-sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 22px var(--gutter) max(24px, env(safe-area-inset-bottom)); }
 .survey-checks { width: min(460px, 94vw); }
 .check-choices { margin-block: -10px; }
@@ -237,6 +239,75 @@ body:has(.report-sheet[open]) { overflow: hidden; }
   overflow-wrap: anywhere;
   color: var(--blue);
   font: 900 clamp(28px, 97cqi / var(--characters), min(16cqi, 84px))/1.32 "Survey Title", var(--serif);
+}
+.survey-app:has(.shared-chart) { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); }
+.survey-app:has(.shared-chart) .survey-header { width: 100%; }
+.survey-body.share-body:has(.shared-chart) { width: min(100% - 64px, 1060px); padding-block: 12px 22px; min-height: 0; }
+.shared-report:has(.shared-chart) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46%;
+  column-gap: 5%;
+  text-align: left;
+}
+.shared-report:has(.shared-chart) h1 { font-size: clamp(26px, 48cqi / var(--characters), min(7cqi, 66px)); }
+.shared-idea { margin: 10px 0 0; font-size: clamp(16px, 2.2cqi, 21px); line-height: 1.6; text-wrap: pretty; }
+.shared-chart { grid-area: 1 / 2 / 6; margin: 0; align-self: center; }
+.shared-chart canvas { display: block; margin: auto; width: 100%; height: auto; }
+.shared-claims { border-bottom: 1px solid var(--line); margin: clamp(18px, 4svh, 32px) 0 0; text-align: left; }
+.shared-claims > div {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 5em 1fr;
+  gap: 16px;
+  padding-block: clamp(10px, 1.7svh, 16px);
+  font-size: clamp(14px, 1.7cqi, 17px);
+  line-height: 1.6;
+}
+.shared-claims dt { font-weight: 600; }
+.shared-claims dd { display: flex; flex-wrap: wrap; margin: 0; gap: 2px 14px; color: var(--ink-soft); }
+.shared-claims span { display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.shared-claims .direction-mark { width: .65em; height: .65em; }
+.shared-report:has(.shared-chart) .report-tools { margin-top: clamp(18px, 4svh, 32px); }
+.shared-report:has(.shared-chart) .report-buttons { justify-content: flex-start; }
+@media (max-width: 840px) and (min-height: 521px), (max-width: 559px) {
+  .survey-body.share-body:has(.shared-chart) { width: min(100% - 36px, 490px); padding-block: 6px 16px; }
+  .shared-report:has(.shared-chart) { display: block; text-align: center; }
+  .shared-report:has(.shared-chart) .shared-domain { margin: 0; font-size: 14px; }
+  .shared-report:has(.shared-chart) h1 { font-size: clamp(24px, 98cqi / var(--characters), min(13cqi, 5.6svh)); }
+  .shared-idea { margin: 2px 0 0; font-size: 15px; text-wrap: balance; }
+  .shared-chart { margin-block: 8px; }
+  .shared-chart canvas { width: min(95%, 34svh); }
+  .shared-claims, .shared-report:has(.shared-chart) .report-tools { margin-top: 14px; }
+  .shared-claims > div { font-size: clamp(13px, 4cqi, 16px); gap: 10px; padding-block: clamp(5px, 1svh, 12px); }
+  .shared-claims dd { column-gap: 8px; }
+  .shared-report:has(.shared-chart) .report-buttons { justify-content: center; }
+}
+@media (max-width: 840px), (max-height: 520px) {
+  .shared-chart .report-legend, .shared-chart .report-legend > div { gap: 4px 9px; font-size: 12px; }
+  .shared-chart .report-legend span { gap: 3px; }
+  .shared-chart .report-legend .direction-mark { width: 10px; height: 10px; }
+}
+@media (max-height: 770px) and (min-width: 841px) {
+  .shared-claims > div { padding-block: 1.3svh; }
+  .shared-report:has(.shared-chart) .report-tools, .shared-claims { margin-top: 18px; }
+  .shared-chart canvas { width: min(100%, 72svh); }
+}
+@media (min-height: 521px) and (max-height: 755px) and (max-width: 840px) {
+  .survey-body.share-body:has(.shared-chart) { padding-block: 0 6px; }
+  .shared-report:has(.shared-chart) .shared-domain { display: inline; font-size: 13px; margin-right: 8px; }
+  .shared-report:has(.shared-chart) h1 { display: inline; font-size: clamp(20px, (98cqi - 78px) / var(--characters), 5.4svh); }
+  .shared-idea { font-size: 14px; margin-top: 0; }
+  .shared-chart { margin-block: 3px; }
+  .shared-chart canvas { width: min(95%, 32svh); }
+  .shared-claims > div { padding-block: clamp(2px, 2svh - 9px, 8px); }
+  .shared-report:has(.shared-chart) .report-tools, .shared-claims { margin-top: 7px; }
+}
+@media (max-width: 355px) {
+  .survey-body.share-body:has(.shared-chart) { width: calc(100% - 24px); }
+  .shared-claims > div { gap: 6px; }
+  .shared-claims dd { column-gap: 5px; }
+  .shared-claims span { gap: 2px; }
+  .shared-chart .report-legend, .shared-chart .report-legend > div { gap: 6px; }
 }
 .shared-agreement { width: min(100%, 420px); margin: clamp(24px, 4.5svh, 46px) auto 0; }
 .shared-agreement h2 {
@@ -272,7 +343,7 @@ body:has(.report-sheet[open]) { overflow: hidden; }
 .share-dialog {
   position: fixed;
   max-height: calc(100dvh - 32px);
-  width: min(100% - 28px, 450px);
+  width: min(100% - 24px, 490px);
   max-width: none;
   margin: auto;
   padding: 0;
@@ -284,12 +355,8 @@ body:has(.report-sheet[open]) { overflow: hidden; }
 }
 .share-dialog::backdrop { background: rgb(14 20 35 / 58%); }
 body:has(.share-dialog[open]) { overflow: hidden; }
-.share-sheet { padding: 14px 24px 22px; }
+.share-sheet { display: flex; flex-direction: column; max-height: inherit; padding: 14px 24px 22px; }
 .share-sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.share-selection { position: relative; display: flex; align-items: center; gap: 6px; min-height: 44px; }
-.share-selection:focus-within { outline: 2px solid var(--blue); outline-offset: 1px; border-radius: 4px; }
-.share-selection select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.share-selection svg { color: var(--blue); }
 .share-sheet h2 { font-size: clamp(17px, 5vw, 21px); }
 .share-sheet header button { width: 44px; margin-right: -10px; }
 .share-preview {
@@ -297,20 +364,65 @@ body:has(.share-dialog[open]) { overflow: hidden; }
   place-items: center;
   background: #e6e8ea;
   border-radius: 5px;
-  height: min(52dvh + 28px, 480px);
-  padding: 14px;
+  height: min(125vw - 76px, 550px);
+  min-height: 200px;
+  padding: 8px;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .share-preview img {
   max-width: 100%;
-  max-height: min(52dvh, 452px);
+  max-height: 100%;
   object-fit: contain;
   box-shadow: 0 2px 8px rgb(24 32 45 / 12%);
 }
 .share-sheet p { margin: 14px 0; color: var(--ink-soft); line-height: 1.65; font-size: 14px; }
 .share-controls button { flex: 1; }
-.share-controls button[aria-label] { flex: none; }
+.survey-app .share-controls:has(> button:nth-child(3)) button { padding-inline: 6px; gap: 5px; }
+@media (max-width: 420px) {
+  .share-controls:has(> button:nth-child(3)) svg { display: none; }
+}
 .share-sheet input { width: 100%; font: inherit; padding: 6px; margin-bottom: 14px; }
 .share-status:not(:empty) { margin: 8px 0 0; text-align: center; color: var(--blue); font-size: 14px; }
+@media (min-width: 560px) and (max-height: 520px) {
+  .share-dialog { width: min(100% - 24px, 640px); }
+  .share-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    grid-template-rows: 44px 1fr auto auto 1fr;
+    gap: 6px 20px;
+    align-items: center;
+    padding: 12px 20px;
+  }
+  .share-sheet header { margin-bottom: 0; }
+  .share-sheet p, .share-sheet input { margin: 0; }
+  .share-sheet #share-privacy { align-self: end; margin-bottom: 8px; }
+  .share-sheet .share-preview { grid-area: 1 / 1 / 6; height: min(100dvh - 64px, 390px); }
+  .share-sheet .share-controls { gap: 6px; }
+  .survey-app .share-sheet .share-controls button { font-size: 14px; padding-inline: 6px; }
+  .share-controls:has(> button:nth-child(3)) svg { display: none; }
+  .survey-body.share-body:has(.shared-chart) { width: min(100% - 40px, 900px); padding-block: 0 8px; }
+  .shared-report:has(.shared-chart) { grid-template-columns: minmax(0, 1fr) 40%; column-gap: 3%; }
+  .shared-report:has(.shared-chart) .shared-domain { margin: 0; font-size: 12px; }
+  .shared-report:has(.shared-chart) h1 { font-size: clamp(21px, 55cqi / var(--characters), 30px); }
+  .shared-idea { margin-top: 0; font-size: 14px; }
+  .shared-chart canvas { width: min(100%, 70svh); }
+  .shared-report:has(.shared-chart) .report-tools, .shared-claims { margin-top: 8px; }
+  .shared-claims > div { gap: 8px; padding-block: 3px; font-size: 13px; }
+  .shared-claims dd { column-gap: 8px; }
+  .survey-app .shared-report .report-buttons :is(.survey-main, .report-button) { min-height: 38px; padding: 0 14px; font-size: 14px; }
+}
+@media (min-width: 560px) and (max-height: 362px) {
+  .survey-body.share-body:has(.shared-chart) { width: calc(100% - 24px); max-width: 900px; padding-bottom: 4px; }
+  .shared-report:has(.shared-chart) { grid-template-rows: auto auto auto 1fr auto; column-gap: 2%; }
+  .shared-report:has(.shared-chart) h1 { font-size: 24px; }
+  .shared-claims { grid-row: 4 / 6; margin-top: 4px; }
+  .shared-claims > div { gap: 4px; padding-block: 2px; line-height: 1.45; }
+  .shared-claims dd { column-gap: 4px; }
+  .shared-chart { grid-row: 1 / 5; }
+  .shared-chart canvas { width: min(100%, 52svh); }
+  .shared-report:has(.shared-chart) .report-tools { grid-area: 5 / 2; justify-self: center; margin-top: 4px; }
+  .survey-app .shared-report .report-buttons :is(.survey-main, .report-button) { padding-inline: 7px; font-size: 13px; }
+}
 .saved-reports { margin-bottom: 20px; }
 .saved-reports h3 { margin: 0 0 10px; font-size: 16px; }
 .saved-reports > div { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); }
@@ -389,5 +501,4 @@ body:has(.share-dialog[open]) { overflow: hidden; }
   .report-footer > button:not(.report-options) svg { display: none; }
   .survey-body.share-body { width: calc(100% - 28px); }
   .survey-app :is(.report-buttons, .share-controls) :is(.survey-main, .report-button) { padding-inline: 9px; }
-  .share-controls button[aria-label] { min-width: 44px; padding: 0; }
 }

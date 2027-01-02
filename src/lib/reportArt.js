@@ -95,7 +95,7 @@ export function drawMedallion(ctx, size, sections, focus) {
     ctx.save();
     ctx.rotate(index * tau / sections.length);
     section.items.forEach((item, j) => {
-      const focused = focus?.item === item.id;
+      const focused = focus?.item != null && focus.item === item.id;
       ctx.save();
       ctx.globalAlpha = !active ? 0.16 : focused ? 1 : focus?.item ? 0.38 : 0.92;
       weave(ctx, item, j, section.items.length, focused);

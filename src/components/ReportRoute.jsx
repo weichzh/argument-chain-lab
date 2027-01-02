@@ -1,9 +1,12 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { agreementLabel, decodeReport, encodeReport, headlineParts, reportHash } from '../lib/reportSnapshot.js';
 import { SurveyHeader } from './Landing.jsx';
 import { dialogueContours, dialoguePaths } from '../lib/dialogueMark.js';
 import ReportActions from './ReportActions.jsx';
+import { reportDomains } from '../data/reportDomains.js';
+import { chartDescription, drawSharedChart } from '../lib/reportChart.js';
+import { DirectionMark, TopicLegend } from './TopicMap.jsx';
 import SurveyReport from './SurveyReport.jsx';
 import SurveyAnswers, { ResultHeading } from './SurveyAnswers.jsx';
 import LegacySurveyAnswers from './LegacySurveyAnswers.jsx';
@@ -39,6 +42,19 @@ function ShareMark() {
   </svg>;
 }
 
+function SharedChart({ chart }) {
+  const canvas = useRef(null);
+  useLayoutEffect(() => {
+    const ctx = canvas.current.getContext('2d');
+    ctx.clearRect(0, 0, canvas.current.width, canvas.current.height);
+    drawSharedChart(ctx, chart, canvas.current.width);
+  }, [chart]);
+  return <figure className="shared-chart">
+    <canvas ref={canvas} width="1200" height="1200" role="img" aria-label={chartDescription(chart)} />
+    <figcaption><TopicLegend direct /></figcaption>
+  </figure>;
+}
+
 function SharedReport({ card, enter }) {
   useEffect(() => {
     globalThis.scrollTo({ top: 0, behavior: 'instant' });
@@ -46,13 +62,23 @@ function SharedReport({ card, enter }) {
   }, []);
   const start = () => enter('adaptive');
   const heading = card && headlineParts(card.headline);
+  const caption = heading?.title || (card?.chart ? '跨领域参照' : '');
   return <div className="app-root survey-app">
     <SurveyHeader home={() => enter('home')}><span>分享的报告</span></SurveyHeader>
     <main className="survey-body share-body">
       {card ? <article className="shared-report">
-        <ShareMark />
-        {heading.title && <p className="shared-domain">{heading.title}</p>}
+        {!card.chart && <ShareMark />}
+        {caption && <p className="shared-domain">{caption}</p>}
         <h1 tabIndex={-1} aria-label={card.headline} style={{ '--characters': heading.name.length }}>{heading.name}</h1>
+        {card.idea && <p className="shared-idea">{card.idea}</p>}
+        {card.chart && <SharedChart chart={card.chart} />}
+        {card.fields && <dl className="shared-claims">
+          {card.fields.map((row, index) => <div key={reportDomains[index].id}>
+            <dt>{reportDomains[index].title}</dt>
+            <dd>{row.map(({ text, tone }, i) =>
+              <span key={i}>{tone && <DirectionMark tone={tone} />}{text}</span>)}</dd>
+          </div>)}
+        </dl>}
         {card.agreement && <section className="shared-agreement">
           <h2>{agreementLabel(heading.title)}</h2>
           <p>{card.agreement.split(/(?<=[，；。！？])/u).map((clause, index) =>

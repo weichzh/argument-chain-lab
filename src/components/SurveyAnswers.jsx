@@ -7,7 +7,7 @@ import { schedule, replies } from '../lib/adaptive/engine.js';
 import { evaluateAdaptive } from '../lib/adaptive/scoring.js';
 import { downloadTopic } from '../lib/adaptive/topicExport.js';
 import { download } from '../lib/reportDownload.js';
-import { shareChoices } from '../lib/reportSnapshot.js';
+import { publicReport } from '../lib/reportSnapshot.js';
 import AdaptiveResult, { Evidence } from './AdaptiveResult.jsx';
 import ReportComposition from './ReportComposition.jsx';
 import Question from './SurveyQuestion.jsx';
@@ -35,7 +35,7 @@ export function ResultHeading({ session, edit }) {
 }
 
 function Summary({ session, local, more, plan, score, position, show, tools }) {
-  const cards = useMemo(() => session.report && shareChoices(session), [session]);
+  const card = useMemo(() => session.report && publicReport(session), [session]);
   const openTopic = topic => show({ topic });
   const reader = {
     field: id => {
@@ -50,7 +50,7 @@ function Summary({ session, local, more, plan, score, position, show, tools }) {
   const overview = <AdaptiveResult plan={plan} score={score} position={position} showEvidence={() => show({ evidence: true })} />;
   const continuation = more && plan.current
     ? <button type="button" className="survey-main" onClick={more}>{session.report ? '继续细分' : '继续答题'}<ArrowRight size={17} /></button> : null;
-  const actions = { cards, survey: local ? session : null, onLocal: local, continuation };
+  const actions = { card, survey: local ? session : null, onLocal: local, continuation };
   return <article className="survey-report final-report adaptive-report">
     <ReportComposition {...actions} position={position} reader={reader} overview={overview} tools={tools} />
   </article>;
@@ -132,7 +132,7 @@ export default function SurveyAnswers({ session, edit, save: saveAnswer, local, 
   const plan = schedule(session.answers);
   const { score, position } = evaluateAdaptive(session.answers);
   const { rows, skipped } = plan;
-  const save = () => download('政治立场测试答卷.json', {
+  const save = () => download('政见图谱答卷.json', {
     edition: session.edition, score, skipped,
     answers: rows.map(({ id, scene, statement, reply, note }) => ({
       topic: byTopic.get(id).title, situation: scene || '', question: statement, choice: reply, answer: replies[reply], note,

@@ -119,9 +119,6 @@
 .result-links > button:hover, .result-heading > button:hover { color: var(--blue); }
 .result-tools .report-notice:not(:empty) { margin: 2px 0 0; line-height: 1.45; }
 .result-tools:has(.report-notice:not(:empty)) { padding-block: 3px; }
-.result-sheet .research { margin: 0; padding: 0; font-size: 16px; color: var(--ink); }
-.result-sheet .research label { display: flex; gap: 8px; align-items: baseline; }
-.result-sheet .research label:has(select) { flex-wrap: wrap; }
 @container (max-width: 580px) {
   .adaptive-report .field-positions > button {
     grid-template-columns: 7em minmax(0, 1fr) 16px;

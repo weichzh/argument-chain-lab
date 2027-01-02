@@ -90,18 +90,29 @@ async function checkPoster(page, site) {
   }
   const downloaded = page.waitForEvent('download');
   await page.getByRole('dialog').getByRole('button', { name: '保存图片' }).click();
-  const png = await readFile(await (await downloaded).path());
+  const file = await downloaded;
+  assert.equal(file.suggestedFilename(), '政见图谱.png');
+  const png = await readFile(await file.path());
   assert.equal(png.readUInt32BE(16), width);
   assert.equal(png.readUInt32BE(20), height);
   assert(!png.includes(Buffer.from(privateText)));
   return height;
 }
 
+async function verifyBrand(page) {
+  assert.equal(await page.title(), '政见图谱 · 政治立场测试');
+  assert.equal(await page.locator('.survey-homepage h1').innerText(), '政见图谱');
+  assert.equal(await page.locator('.home-center p').innerText(), '政治立场测试');
+}
+
 async function verifyPages(browser, site) {
   const page = await browser.newPage({ permissions: ['clipboard-read', 'clipboard-write'] });
   watch(page, site);
   await page.goto(site + 'index.html?ref=private');
-  await page.locator('.survey-homepage').waitFor();
+  await verifyBrand(page);
+  for (const selector of ['meta[property="og:title"]', 'meta[name="twitter:title"]']) {
+    assert.equal(await page.locator(selector).getAttribute('content'), await page.title());
+  }
   await page.evaluate(({ key, survey }) => {
     localStorage.setItem(key, JSON.stringify({ storageVersion: 11, view: 'adaptive', adaptive: survey }));
   }, { key, survey });
@@ -111,12 +122,12 @@ async function verifyPages(browser, site) {
   await click(page, '复制链接');
   await page.getByText('已复制分享链接').waitFor();
   const url = await page.evaluate(() => navigator.clipboard.readText());
-  assert(url.startsWith(site + '#report=2.'));
+  assert(url.startsWith(site + '#report=3.'));
   const card = decodeReport(new URL(url).hash);
   assert.deepEqual(card, publicReport(survey));
   assert.equal(card.headline, '政治制度 · 技术官僚主义');
   const fields = JSON.parse(Buffer.from(new URL(url).hash.split('.')[1], 'base64url').toString());
-  assert.deepEqual(fields, [card.headline, card.agreement]);
+  assert.deepEqual(fields, [card.headline, card.idea, card.fields, card.chart]);
   assert(!JSON.stringify(card).includes(privateText));
   const friend = await browser.newPage({ viewport: { width: 390, height: 844 } });
   watch(friend, site);
@@ -126,7 +137,9 @@ async function verifyPages(browser, site) {
   assert.equal(await friend.locator('.shared-domain').textContent(), '政治制度');
   assert.equal(await friend.locator('h1').textContent(), '技术官僚主义');
   assert.equal(await friend.locator('h1').getAttribute('aria-label'), card.headline);
-  assert.equal(await friend.locator('.shared-agreement p').textContent(), card.agreement);
+  assert.equal(await friend.locator('.shared-idea').textContent(), card.idea);
+  assert.deepEqual(await friend.locator('.shared-claims dd').allTextContents(), card.fields.map(row => row.map(item => item.text).join('')));
+  assert.equal(await friend.locator('.shared-chart canvas').count(), 1);
   assert.equal(await friend.locator('.report-wheel, details, .report-evidence, .survey-data').count(), 0);
   await friend.goto(site + legacyHash);
   await friend.waitForURL(site + encodeReport(decodeReport(legacyHash)));
@@ -212,6 +225,7 @@ async function verifyOffline(browser) {
   const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 660 } });
   watch(page, site);
   await page.goto(site);
+  await verifyBrand(page);
   await verifyAdaptive(page);
   await click(page, '继续测试');
   await click(page, '先看结果');
