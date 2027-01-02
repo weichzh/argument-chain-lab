@@ -54,9 +54,16 @@ for (const [i, role] of roles.entries()) {
 
 test('从报告按领域核对和从议题图定位原答都会找到当前内容', async ({ page }) => {
   await openRole(page, '最小政府');
+  const belowHeader = locator => locator.evaluate(target =>
+    target.getBoundingClientRect().top >= document.querySelector('.survey-header').getBoundingClientRect().bottom);
   await page.locator('#field-economy').click();
   await expect(page.locator('#evidence-economy')).toHaveAttribute('open', '');
   await expect(page.locator('#evidence-economy summary')).toBeFocused();
+  expect(await belowHeader(page.locator('#evidence-economy summary'))).toBe(true);
+  const scroll = await page.evaluate(() => scrollY);
+  await click(page, '答题卡');
+  await click(page, '关闭答题卡');
+  expect(await page.evaluate(() => scrollY)).toBe(scroll);
   await expect(page.getByRole('searchbox')).toBeVisible();
   await page.getByRole('searchbox').fill('不存在的关键词');
   await page.getByLabel('筛选领域').selectOption('international');
@@ -64,16 +71,17 @@ test('从报告按领域核对和从议题图定位原答都会找到当前内�
   await page.locator('[data-subject="power"]').click();
   await page.locator('#wheel-evidence').click();
   await expect(page.locator('#record-0')).toBeFocused();
+  expect(await belowHeader(page.locator('#record-0'))).toBe(true);
   await expect(page.getByRole('searchbox')).toHaveValue('');
   await expect(page.getByLabel('筛选领域')).toHaveValue('');
 });
 
-async function openSheet(page, choices) {
+async function openPreview(page, choices) {
   await page.goto('/');
   await click(page, '开始测试');
   for (const choice of choices) await click(page, replies[choice]);
-  await click(page, '答题卡');
-  await expect(page.locator('h1')).toHaveText('答题卡');
+  await click(page, '先看结果');
+  await expect(page.locator('h1')).toHaveText('当前结果');
   await expect(page.locator('.field-positions button')).toHaveCount(6);
   await expect(page.locator('.report-wheel')).toBeVisible();
   await expect(page.getByRole('searchbox')).toBeVisible();
@@ -83,9 +91,9 @@ async function openSheet(page, choices) {
 const check = (page, key) => page.locator('[data-question="' + key + '"]');
 const choose = (item, name) => item.getByRole('radio', { name, exact: true }).check();
 
-test('答题卡直接核对与撤销，初步匹配和正式结果分开，草稿始终归属原题', async ({ page }) => {
+test('结果页直接核对与撤销，初步匹配和正式结果分开，草稿始终归属原题', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 660 });
-  await openSheet(page, Array(5).fill('yes'));
+  await openPreview(page, Array(5).fill('yes'));
   const pending = page.locator('.preliminary-references');
   const verified = page.locator('.branch-references');
   await expect(pending.locator('summary')).toContainText('自由主义');
@@ -95,7 +103,7 @@ test('答题卡直接核对与撤销，初步匹配和正式结果分开，草�
   await page.locator('.question-tools summary').click();
   const note = '公众可以批评，公职处分另议';
   await page.getByLabel('补充说明').fill(note);
-  await click(page, '答题卡');
+  await click(page, '先看结果');
   await page.locator('#field-rights').click();
   const item = check(page, 'speech/check/a');
   await expect(item).toContainText(question);
@@ -108,7 +116,7 @@ test('答题卡直接核对与撤销，初步匹配和正式结果分开，草�
   expect(first.answers['speech/check/a']).toEqual({ reply: 'yes', note });
   expect(first.draft).toBe('');
   await page.reload();
-  await click(page, '答题卡');
+  await click(page, '先看结果');
   await page.locator('#field-rights').click();
   await expect(item.getByRole('radio', { name: '支持', exact: true })).toBeChecked();
   await choose(item, '不支持');
@@ -126,9 +134,9 @@ test('答题卡直接核对与撤销，初步匹配和正式结果分开，草�
   expect((await progress(page)).adaptive).toEqual(first);
 });
 
-test('在答题卡内完成自愿结社的连续追问，改答即时重算并保护已存报告', async ({ page }) => {
+test('在结果页完成自愿结社的连续追问，改答即时重算并保护已存报告', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });
-  await openSheet(page, ['no', 'yes']);
+  await openPreview(page, ['no', 'yes']);
   const special = page.locator('[data-group="selfRule"]');
   await special.locator('summary').click();
   const last = special.locator('.answer-check').last();
@@ -215,8 +223,8 @@ test('在领域中改动市场主张只撤回关联核对，保留公交选择�
   expect((await progress(page)).adaptive).toEqual(after);
 });
 
-test('答题卡先核对地方制度，再回主问卷改变前提，只在确认后移除失效回答', async ({ page }) => {
-  await openSheet(page, ['no', 'yes']);
+test('结果页先核对地方制度，再回主问卷改变前提，只在确认后移除失效回答', async ({ page }) => {
+  await openPreview(page, ['no', 'yes']);
   await page.locator('#field-government').click();
   const prefix = 'power/authority/local/';
   await choose(check(page, prefix + 'A'), '不支持');

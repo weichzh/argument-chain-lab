@@ -67,4 +67,4 @@ assert.notEqual(dissent({ assembly: 'a', justice: 'a', punishment: 'a' },
 assert.notEqual(dissent({ power: 'b' }, { mandate: ['yes', 'no'] }).match, '开明专制');
 assert.notEqual(dissent({ ownership: 'a', labour: 'a', income: 'a', workplace: 'a', power: 'a' },
   { ownership: ['yes', 'no', 'yes'] }).match, '民主社会主义');
-console.log('特殊追问逐项核对通过，验证 ' + count + ' 次前提撤回和答题卡内 ' + steps + ' 次撤销与重答。');
+console.log('特殊追问逐项核对通过，验证 ' + count + ' 次前提撤回和结果页内 ' + steps + ' 次撤销与重答。');

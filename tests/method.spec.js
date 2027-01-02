@@ -123,7 +123,7 @@ test('方法论保留演讲禁令对照，可从正文回到当前测试核对�
   await click(page, '继续测试');
   await click(page, '支持');
   await click(page, '支持');
-  await click(page, '答题卡');
+  await click(page, '先看结果');
   const result = page.locator('#match-details');
   await result.getByText('政治制度 · 1 项').click();
   await expect(result).toContainText('1 个通过情境核对');

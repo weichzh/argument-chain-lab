@@ -11,7 +11,7 @@ export default function AdaptiveResult({ plan, score, position, locate, report }
   const self = position.match?.domains?.includes('economy') && plan.positions.power === 'local';
   return <section className="branch-result" aria-label="意识形态匹配">
     <div className="position-title">
-      <h1 tabIndex={-1}>{report ? '我的答卷' : '答题卡'}</h1>
+      <h1 tabIndex={-1}>{report ? '我的答卷' : '当前结果'}</h1>
       <span>已答 {plan.rows.length} 题</span>
     </div>
     {score.overall ? <button id="overall" type="button" className="survey-link" onClick={() => locate('match-details')}>{type}</button>

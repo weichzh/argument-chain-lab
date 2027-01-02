@@ -6,9 +6,14 @@ import { reportDomains, domainOf } from '../data/reportDomains.js';
 const choices = Object.entries(replies);
 const domainLabels = new Map(reportDomains.map(field => [field.id, field.title]));
 
+export function questionPrompt({ statement, scene, kind }) {
+  if (statement.endsWith('？') || scene?.endsWith('？')) return '';
+  return kind === 'check' ? '在这种情况下，你还支持吗？' : '你支持吗？';
+}
+
 export default function Question({ question, number, note, write, choose, previous, editing, selected, blocked }) {
-  const { id, scene, statement, kind } = question;
-  const prompt = kind === 'check' ? '在这种情况下，你还支持吗？' : '你支持吗？';
+  const { id, scene, statement } = question;
+  const prompt = questionPrompt(question);
   useEffect(() => {
     if (blocked) return;
     const press = event => {
@@ -30,7 +35,7 @@ export default function Question({ question, number, note, write, choose, previo
     <div className="proposition" aria-live="polite" aria-atomic="true">
       {scene && <p className="question-scene">{scene}</p>}
       <h1 id="proposition">{statement}</h1>
-      {!statement.endsWith('？') && !scene?.endsWith('？') && <p className="question-prompt">{prompt}</p>}
+      {prompt && <p className="question-prompt">{prompt}</p>}
     </div>
     <div className="vote-options" role="group" aria-labelledby="proposition">
       {choices.map(([key, title], index) =>

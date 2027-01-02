@@ -79,7 +79,9 @@
 .survey-app .branch-result h2 { font: 900 clamp(28px, 9cqi, 42px)/1.35 var(--serif); margin: 4px 0 16px; text-wrap: pretty; }
 .branch-result p, .answer-list p { color: var(--ink-soft); margin: 8px 0; line-height: 1.75; }
 .answer-list { overflow-wrap: anywhere; }
-.branch-evidence, .branch-record, .branch-evidence details, .answer-records, #answer-search { scroll-margin-top: 20px; }
+.branch-evidence, .branch-record, .branch-evidence details, .answer-check, .answer-records, #answer-search {
+  scroll-margin-top: var(--report-offset, 20px);
+}
 .branch-evidence h2 { font-size: 22px; }
 .answer-list summary { color: var(--ink-soft); font-size: 16px; font-weight: 550; padding-block: 14px; }
 .answer-list details { border-top: 1px solid var(--line); }
@@ -114,13 +116,13 @@
 .check-options input:focus-visible { outline: none; }
 .check-actions .survey-link { color: var(--muted); }
 .answer-records { margin-top: 6px; }
-.answer-search { display: flex; gap: 10px; margin-block: 6px 18px; }
-.answer-search input, .answer-search select {
+.record-search { display: flex; gap: 10px; margin-block: 6px 18px; }
+.record-search input, .record-search select {
   background: transparent; color: var(--ink); font: inherit; border: 1px solid var(--line-strong);
   border-radius: 8px; min-height: 44px; padding: 8px;
 }
-.answer-search input { min-width: 0; flex: 1; width: auto; }
-.answer-search select { max-width: 46%; }
+.record-search input { min-width: 0; flex: 1; width: auto; }
+.record-search select { max-width: 46%; }
 .branch-evidence :is(summary, p) { text-wrap: pretty; }
 .branch-evidence > p strong { white-space: nowrap; }
 .survey-report:has(.branch-result) .field-title { white-space: nowrap; }
@@ -138,8 +140,8 @@
   .check-options { max-width: none; }
 }
 @media (max-width: 420px) {
-  .answer-search { flex-direction: column; gap: 8px; }
-  .answer-search select { max-width: none; }
+  .record-search { flex-direction: column; gap: 8px; }
+  .record-search select { max-width: none; }
 }
 @media (max-height: 660px) {
   .survey-body.one-question { margin-top: 6px; }

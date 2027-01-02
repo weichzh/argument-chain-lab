@@ -4,7 +4,7 @@ import { domainOf } from '../data/reportDomains.js';
 import { byTopic } from '../lib/surveyBank.js';
 import { schedule, replies } from '../lib/adaptive/engine.js';
 import { evaluateAdaptive } from '../lib/adaptive/scoring.js';
-import { topicExport } from '../lib/adaptive/topicExport.js';
+import { downloadTopic } from '../lib/adaptive/topicExport.js';
 import { download } from '../lib/reportDownload.js';
 import { shareChoices } from '../lib/reportSnapshot.js';
 import AdaptiveResult, { Evidence } from './AdaptiveResult.jsx';
@@ -78,7 +78,7 @@ export default function SurveyAnswers({ session, edit, local, restart, more, res
     const index = rows.findIndex(row => row.id === id && (!key || row.key === key));
     showRecords('', index < 0 ? 'answer-search' : 'record-' + index);
   };
-  const exportTopic = id => download('political-topic-' + id + '.json', topicExport(rows, id));
+  const exportTopic = id => downloadTopic(rows, id);
   const save = () => download('政治立场测试答卷.json', {
     edition: session.edition, score, skipped,
     answers: rows.map(({ id, scene, statement, reply, note }) => ({
@@ -97,7 +97,7 @@ export default function SurveyAnswers({ session, edit, local, restart, more, res
       <button className="survey-link" type="button" onClick={save}><Download size={16} />下载答卷</button>
       <details className="answer-records" ref={records} open>
         <summary>查看原答（{rows.length}）</summary>
-        <div className="answer-search">
+        <div className="record-search">
           <input type="search" id="answer-search" aria-label="搜索原答" placeholder="搜索题目、回答或补充说明"
             value={query} onChange={event => setQuery(event.target.value)} />
           <select aria-label="筛选领域" value={domain} onChange={event => setDomain(event.target.value)}>

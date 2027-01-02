@@ -187,6 +187,13 @@ async function verifyAdaptive(page) {
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).adaptive, key);
   assert.deepEqual(stored.answers['power/position/a'], { reply: 'yes', note: privateText });
   assert.equal(stored.answers['power/position/b'], undefined);
+  const sheet = page.getByRole('dialog', { name: '答题卡' });
+  assert.equal(await sheet.locator('.answer-grid button').count(), 2);
+  assert.equal(await sheet.getByRole('textbox').inputValue(), privateText);
+  await sheet.getByRole('searchbox').fill('1');
+  assert.equal(await sheet.locator('#review-scene').innerText(), '你支持设立常设的全国政府吗？');
+  await click(page, '关闭答题卡');
+  await click(page, '先看结果');
   assert.equal(await page.locator('.branch-record').count(), 2);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await click(page, '回到首页');
@@ -201,7 +208,7 @@ async function verifyOffline(browser) {
   await page.goto(site);
   await verifyAdaptive(page);
   await click(page, '继续测试');
-  await click(page, '答题卡');
+  await click(page, '先看结果');
   page.once('dialog', dialog => dialog.accept());
   await click(page, '重新测试');
   await verifyReading(page, site);

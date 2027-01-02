@@ -92,12 +92,12 @@ for (const name of ['最小政府', '主张专家考核的工程师', '支持传
 test('重新选择政治制度，原有核对随适用条件撤回', async ({ page }) => {
   await start(page);
   for (let i = 0; i < 3; i++) await click(page, '支持');
-  await click(page, '答题卡');
+  await click(page, '先看结果');
   await expect(page.locator('#match-details')).toContainText('1 个通过情境核对');
   await button(page, '修改回答').last().click();
   await click(page, '不支持');
   await click(page, '保存修改');
-  await click(page, '答题卡');
+  await click(page, '先看结果');
   await expect(page.locator('#match-details')).toContainText('分情形');
   await button(page, '修改回答').first().click();
   await click(page, '不支持');

@@ -24,6 +24,12 @@ for (const [reply, answer] of Object.entries(replies)) {
     await expect(page.locator('#proposition')).toHaveText(expected);
     expect((await progress(page)).adaptive).toEqual(next);
     await click(page, '答题卡');
+    const sheet = page.getByRole('dialog', { name: '答题卡' });
+    await expect(sheet.locator('.chosen')).toHaveText(answer);
+    await expect(sheet.locator('#review-scene')).toHaveText(opening.statement);
+    await click(page, '关闭答题卡');
+    await expect(page.locator('#proposition')).toHaveText(expected);
+    await click(page, '先看结果');
     await expect(page.locator('.branch-record strong')).toHaveText(answer);
     await click(page, '继续答题');
     await expect(page.locator('#proposition')).toHaveText(expected);

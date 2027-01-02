@@ -93,7 +93,7 @@ for (const invalid of [
   { answers: { ...none.answers, 'power/check/b': { reply: 'yes', note: '' } } }, { report: 'yes' },
 ]) assert.equal(restoreSession({ ...none, ...invalid }), null);
 console.log(reached.size + ' 个议题，共 ' + prompts.size + ' 道问题和 ' + transitions + ' 次选择，含 ' + variations.size + ' 个补充问题。');
-console.log('答题卡验证 ' + reviewed + ' 次情境核对与补充回答。');
+console.log('结果页验证 ' + reviewed + ' 次情境核对与补充回答。');
 
 const tape = digits => vote(...[...digits].map(digit => ['', 'yes', 'no', 'unsure'][digit]));
 assert.throws(() => reviewAnswer(tape('1'), 'power/central', 'no'));
